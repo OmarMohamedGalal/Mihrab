@@ -215,6 +215,14 @@ class UserPreferencesDataStore(private val context: Context) {
         return nextIdx
     }
 
+    suspend fun updateMonthWidgetShowBottomDate(show: Boolean) = edit {
+        it[Keys.MONTH_WIDGET_SHOW_BOTTOM_DATE] = show
+    }
+
+    suspend fun updateWeekdayWidgetShowBottomDate(show: Boolean) = edit {
+        it[Keys.WEEKDAY_WIDGET_SHOW_BOTTOM_DATE] = show
+    }
+
     suspend fun toggleMonthWidgetBottomDate(): Boolean {
         var nextValue = true
         edit { prefs ->

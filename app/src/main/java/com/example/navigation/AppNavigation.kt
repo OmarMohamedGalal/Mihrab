@@ -55,6 +55,7 @@ import com.example.presentation.qibla.QiblaScreen
 import com.example.presentation.quran.QuranScreen
 import com.example.presentation.quran.QuranViewModel
 import com.example.presentation.settings.SettingsScreen
+import com.example.presentation.settings.WidgetsPreviewScreen
 import com.example.widgets.WidgetDestinations
 import kotlinx.serialization.Serializable
 
@@ -64,6 +65,7 @@ import kotlinx.serialization.Serializable
 @Serializable object DhikrRoute
 @Serializable object SettingsRoute
 @Serializable object CalendarRoute
+@Serializable object WidgetsPreviewRoute
 
 @Composable
 fun AppNavigation(
@@ -106,7 +108,9 @@ fun AppNavigation(
     // page owns the whole screen; leaving the reader (back) restores navigation.
     val isQuranReaderOpen = currentDest?.hasRoute<QuranRoute>() == true &&
         (quranUiState.selectedSurahNumber != null || quranUiState.selectedMushafPage != null)
-    val isFullScreenSubRoute = currentDest?.hasRoute<CalendarRoute>() == true || isQuranReaderOpen
+    val isFullScreenSubRoute = currentDest?.hasRoute<CalendarRoute>() == true ||
+        currentDest?.hasRoute<WidgetsPreviewRoute>() == true ||
+        isQuranReaderOpen
     val selectedIndex = navItems.indexOfFirst { currentDest?.hasRoute(it.route::class) == true }
         .let { if (it >= 0) it else 0 }
 
@@ -221,7 +225,19 @@ fun AppNavigation(
                         SettingsScreen(
                             uiState = mainUiState,
                             viewModel = mainViewModel,
-                            onOpenCityPicker = { showCityPicker = true }
+                            onOpenCityPicker = { showCityPicker = true },
+                            onOpenWidgets = {
+                                navController.navigate(WidgetsPreviewRoute) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
+                    }
+                    composable<WidgetsPreviewRoute> {
+                        WidgetsPreviewScreen(
+                            uiState = mainUiState,
+                            viewModel = mainViewModel,
+                            onBack = { navController.popBackStack() }
                         )
                     }
                     composable<CalendarRoute> {

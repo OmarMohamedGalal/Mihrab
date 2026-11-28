@@ -387,6 +387,47 @@ class MainViewModel(
         container.preferencesDataStore.updateReminderMinutes(minutes)
     }
 
+    fun setMonthWidgetShowBottomDate(show: Boolean) = viewModelScope.launch {
+        container.preferencesDataStore.updateMonthWidgetShowBottomDate(show)
+        runCatching { com.example.widgets.WidgetUpdater.updateAll(app) }
+    }
+
+    fun setWeekdayWidgetShowBottomDate(show: Boolean) = viewModelScope.launch {
+        container.preferencesDataStore.updateWeekdayWidgetShowBottomDate(show)
+        runCatching { com.example.widgets.WidgetUpdater.updateAll(app) }
+    }
+
+    fun cycleQuranWidgetVerse() = viewModelScope.launch {
+        val total = com.example.data.azkar.AzkarRepository.dailyVerses.size
+        val nextIndex = container.preferencesDataStore.cycleQuranWidgetVerse(total)
+        runCatching {
+            val manager = androidx.glance.appwidget.GlanceAppWidgetManager(app)
+            manager.getGlanceIds(com.example.widgets.QuranVerseWidget::class.java).forEach { id ->
+                androidx.glance.appwidget.state.updateAppWidgetState(
+                    app,
+                    androidx.glance.state.PreferencesGlanceStateDefinition,
+                    id
+                ) { state ->
+                    state.toMutablePreferences().apply {
+                        this[com.example.widgets.GLANCE_VERSE_INDEX_KEY] = nextIndex
+                    }
+                }
+            }
+            manager.getGlanceIds(com.example.widgets.TransparentQuranVerseWidget::class.java).forEach { id ->
+                androidx.glance.appwidget.state.updateAppWidgetState(
+                    app,
+                    androidx.glance.state.PreferencesGlanceStateDefinition,
+                    id
+                ) { state ->
+                    state.toMutablePreferences().apply {
+                        this[com.example.widgets.GLANCE_VERSE_INDEX_KEY] = nextIndex
+                    }
+                }
+            }
+            com.example.widgets.WidgetUpdater.updateAll(app)
+        }
+    }
+
     class Factory(
         private val app: Application,
         private val container: AppContainer
