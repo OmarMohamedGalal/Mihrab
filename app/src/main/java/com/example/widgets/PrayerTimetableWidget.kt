@@ -128,12 +128,12 @@ class PrayerTimetableWidget : GlanceAppWidget() {
         clickAction: Action
     ) {
         if (isTall) {
-            // M3 Expressive Inbox-style stacked pill rows
+            // M3 Expressive Inbox-style stacked pill rows (keep children well under Glance's 10-element container limit)
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
                     .background(ColorProvider(palette.surfaceContainerColor))
-                    .cornerRadius(26.dp)
+                    .cornerRadius(28.dp)
                     .clickable(clickAction)
                     .padding(12.dp)
             ) {
@@ -162,44 +162,52 @@ class PrayerTimetableWidget : GlanceAppWidget() {
                     )
                 }
 
-                Spacer(modifier = GlanceModifier.height(6.dp))
+                Column(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .defaultWeight()
+                        .padding(top = 6.dp)
+                ) {
+                    chips.forEachIndexed { idx, chip ->
+                        val rowBg = if (chip.isNext) palette.primaryColor else palette.primaryContainerColor
+                        val nameColor = if (chip.isNext) palette.onPrimaryColor else palette.onPrimaryContainerColor
+                        val timeColor = if (chip.isNext) palette.onPrimaryColor else palette.primaryColor
 
-                chips.forEachIndexed { idx, chip ->
-                    val rowBg = if (chip.isNext) palette.primaryColor else palette.primaryContainerColor
-                    val nameColor = if (chip.isNext) palette.onPrimaryColor else palette.onPrimaryContainerColor
-                    val timeColor = if (chip.isNext) palette.onPrimaryColor else palette.primaryColor
-
-                    Row(
-                        modifier = GlanceModifier
-                            .fillMaxWidth()
-                            .defaultWeight()
-                            .background(ColorProvider(rowBg))
-                            .cornerRadius(16.dp)
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = chip.label,
-                            style = TextStyle(
-                                color = ColorProvider(nameColor),
-                                fontSize = 13.sp,
-                                fontWeight = if (chip.isNext) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            maxLines = 1
-                        )
-                        Spacer(modifier = GlanceModifier.defaultWeight())
-                        Text(
-                            text = chip.timeLabel,
-                            style = TextStyle(
-                                color = ColorProvider(timeColor),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            maxLines = 1
-                        )
-                    }
-                    if (idx != chips.lastIndex) {
-                        Spacer(modifier = GlanceModifier.height(4.dp))
+                        androidx.glance.layout.Box(
+                            modifier = GlanceModifier
+                                .fillMaxWidth()
+                                .defaultWeight()
+                                .padding(top = if (idx == 0) 0.dp else 4.dp)
+                        ) {
+                            Row(
+                                modifier = GlanceModifier
+                                    .fillMaxSize()
+                                    .background(ColorProvider(rowBg))
+                                    .cornerRadius(16.dp)
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = chip.label,
+                                    style = TextStyle(
+                                        color = ColorProvider(nameColor),
+                                        fontSize = 13.sp,
+                                        fontWeight = if (chip.isNext) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    maxLines = 1
+                                )
+                                Spacer(modifier = GlanceModifier.defaultWeight())
+                                Text(
+                                    text = chip.timeLabel,
+                                    style = TextStyle(
+                                        color = ColorProvider(timeColor),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
             }

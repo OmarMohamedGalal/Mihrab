@@ -3,199 +3,60 @@ package com.example.widgets
 import android.content.Context
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
-import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.ContentScale
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.padding
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.unit.ColorProvider
 import com.example.MihrabApplication
 import com.example.data.azkar.AzkarRepository
 import com.example.domain.calendar.HijriCalendarEngine
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
-internal val GLANCE_MONTH_SHOW_BOTTOM_DATE_KEY = booleanPreferencesKey("glance_month_show_bottom_date")
-internal val GLANCE_WEEKDAY_SHOW_BOTTOM_DATE_KEY = booleanPreferencesKey("glance_weekday_show_bottom_date")
-
 /**
- * Coordinates single-tap (open Calendar screen) vs double-tap (toggle bottom date visibility)
- * on the transparent Month and Weekday home-screen widgets.
- */
-internal object CalendarWidgetTapCoordinator {
-    internal const val DEFAULT_DOUBLE_TAP_WINDOW_MS = 550L
-
-    private val lock = Any()
-    private val lastTapMs = mutableMapOf<String, Long>()
-    private val pendingTokens = mutableMapOf<String, Long>()
-    private val tokenSeq = AtomicLong(0L)
-
-    internal fun resetForTest() {
-        synchronized(lock) {
-            lastTapMs.clear()
-            pendingTokens.clear()
-        }
-    }
-
-    suspend fun handleTap(
-        context: Context,
-        glanceId: GlanceId,
-        isMonthWidget: Boolean,
-        doubleTapWindowMs: Long = DEFAULT_DOUBLE_TAP_WINDOW_MS
-    ) {
-        val key = if (isMonthWidget) "month" else "weekday"
-        val now = System.currentTimeMillis()
-        var isDoubleTap = false
-        var myToken = 0L
-
-        synchronized(lock) {
-            val prev = lastTapMs[key] ?: 0L
-            if (prev > 0L && (now - prev) <= doubleTapWindowMs) {
-                isDoubleTap = true
-                lastTapMs[key] = 0L
-                pendingTokens[key] = 0L
-            } else {
-                myToken = tokenSeq.incrementAndGet()
-                lastTapMs[key] = now
-                pendingTokens[key] = myToken
-            }
-        }
-
-        if (isDoubleTap) {
-            val app = context.applicationContext as MihrabApplication
-            val nextVisible = if (isMonthWidget) {
-                app.container.preferencesDataStore.toggleMonthWidgetBottomDate()
-            } else {
-                app.container.preferencesDataStore.toggleWeekdayWidgetBottomDate()
-            }
-
-            val manager = GlanceAppWidgetManager(context)
-            val stateKey = if (isMonthWidget) GLANCE_MONTH_SHOW_BOTTOM_DATE_KEY else GLANCE_WEEKDAY_SHOW_BOTTOM_DATE_KEY
-            val targetClass = if (isMonthWidget) CalligraphyMonthWidget::class.java else CalligraphyWeekdayWidget::class.java
-            val ids = manager.getGlanceIds(targetClass)
-
-            if (ids.isEmpty()) {
-                runCatching {
-                    updateAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId) { state ->
-                        state.toMutablePreferences().apply { this[stateKey] = nextVisible }
-                    }
-                    if (isMonthWidget) {
-                        CalligraphyMonthWidget().update(context, glanceId)
-                    } else {
-                        CalligraphyWeekdayWidget().update(context, glanceId)
-                    }
-                }
-            } else {
-                ids.forEach { id ->
-                    updateAppWidgetState(context, PreferencesGlanceStateDefinition, id) { state ->
-                        state.toMutablePreferences().apply { this[stateKey] = nextVisible }
-                    }
-                }
-                if (isMonthWidget) {
-                    CalligraphyMonthWidget().updateAll(context)
-                } else {
-                    CalligraphyWeekdayWidget().updateAll(context)
-                }
-            }
-            return
-        }
-
-        delay(doubleTapWindowMs)
-
-        val shouldLaunch = synchronized(lock) {
-            if (pendingTokens[key] == myToken) {
-                pendingTokens[key] = 0L
-                lastTapMs[key] = 0L
-                true
-            } else {
-                false
-            }
-        }
-        if (shouldLaunch) {
-            context.startActivity(WidgetDestinations.openAppIntent(context, WidgetDestinations.CALENDAR))
-        }
-    }
-}
-
-class MonthWidgetTapAction : ActionCallback {
-    override suspend fun onAction(
-        context: Context,
-        glanceId: GlanceId,
-        parameters: ActionParameters
-    ) {
-        CalendarWidgetTapCoordinator.handleTap(
-            context = context,
-            glanceId = glanceId,
-            isMonthWidget = true
-        )
-    }
-}
-
-class WeekdayWidgetTapAction : ActionCallback {
-    override suspend fun onAction(
-        context: Context,
-        glanceId: GlanceId,
-        parameters: ActionParameters
-    ) {
-        CalendarWidgetTapCoordinator.handleTap(
-            context = context,
-            glanceId = glanceId,
-            isMonthWidget = false
-        )
-    }
-}
-
-/**
- * Widget 1 (transparent): Faded day-of-month stacked behind Dima Thuluth Arabic month
- * calligraphy (shadow-free) with weekday + Hijri full date directly below.
- * Single tap opens the Calendar screen; double tap toggles bottom date visibility.
+ * Widget 1: M3 Expressive organic pebble card showing faded day-of-month stacked behind
+ * Dima Thuluth Arabic month calligraphy (shadow-free) with optional date line below.
+ * Tapping opens the phone's default Calendar app; bottom date visibility is controlled in Settings -> Widgets.
  */
 class CalligraphyMonthWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
-    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.applicationContext as MihrabApplication
         val prefsFlow = app.container.preferencesDataStore.preferencesFlow
         val initialPrefs = prefsFlow.first()
-        val tapAction = actionRunCallback<MonthWidgetTapAction>()
+        val clickAction = WidgetDestinations.openPhoneCalendarAction(context)
 
         provideContent {
             val prefs by prefsFlow.collectAsState(initial = initialPrefs)
-            val glancePrefs = currentState<Preferences>()
-            val showBottomDate = glancePrefs[GLANCE_MONTH_SHOW_BOTTOM_DATE_KEY] ?: prefs.monthWidgetShowBottomDate
-
             val zoneId = runCatching { ZoneId.of(prefs.timezoneId) }.getOrElse { ZoneId.systemDefault() }
             val today = LocalDate.now(zoneId)
             val hijri = HijriCalendarEngine.fromGregorian(today, prefs.hijriOffsetDays)
+            val palette = WidgetThemeResolver.resolve(context, prefs)
 
             val size = LocalSize.current
             val scale = context.resources.displayMetrics.density.coerceIn(2.0f, 3.2f)
@@ -210,7 +71,8 @@ class CalligraphyMonthWidget : GlanceAppWidget() {
                 heightPx = heightPx,
                 today = today,
                 hijri = hijri,
-                showBottomDate = showBottomDate
+                showBottomDate = prefs.monthWidgetShowBottomDate,
+                colors = palette
             )
             val contentDesc = "${today.dayOfMonth} ${WidgetShapeRenderer.gregorianMonthPlainAr(today.monthValue)}, " +
                 "${hijri.day} ${HijriCalendarEngine.monthName(hijri.month, true)} ${hijri.year}"
@@ -220,8 +82,10 @@ class CalligraphyMonthWidget : GlanceAppWidget() {
                     contentAlignment = Alignment.Center,
                     modifier = GlanceModifier
                         .fillMaxSize()
-                        .background(ColorProvider(Color.Transparent))
-                        .clickable(tapAction)
+                        .background(ColorProvider(palette.primaryContainerColor))
+                        .cornerRadius(28.dp)
+                        .clickable(clickAction)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Image(
                         provider = ImageProvider(bitmap),
@@ -240,8 +104,9 @@ class CalligraphyMonthWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 /**
- * Widget 2 (transparent): Ornate scalloped Quran brackets around QCF1-Madina Arabic Ayah +
- * calligraphic Surah name & Ayah rosette underneath. Tapping cycles to the next Quran Ayah (does not open app).
+ * Widget 2: M3 Expressive scalloped pillow card with ornate Quran brackets around QCF1-Madina
+ * Arabic Ayah + calligraphic Surah name & Ayah rosette pill underneath.
+ * Tapping cycles to the next Quran Ayah (does not open app).
  */
 class TransparentQuranVerseWidget : GlanceAppWidget() {
 
@@ -260,6 +125,7 @@ class TransparentQuranVerseWidget : GlanceAppWidget() {
             val rawIndex = glancePrefs[GLANCE_VERSE_INDEX_KEY] ?: prefs.quranWidgetVerseIndex
             val index = ((rawIndex % verses.size) + verses.size) % verses.size
             val verse = verses[index]
+            val palette = WidgetThemeResolver.resolve(context, prefs)
 
             val size = LocalSize.current
             val scale = context.resources.displayMetrics.density.coerceIn(2.0f, 3.2f)
@@ -272,7 +138,8 @@ class TransparentQuranVerseWidget : GlanceAppWidget() {
                 context = context,
                 widthPx = widthPx,
                 heightPx = heightPx,
-                verse = verse
+                verse = verse,
+                colors = palette
             )
             val tapAction = actionRunCallback<ChangeQuranVerseAction>()
 
@@ -281,8 +148,10 @@ class TransparentQuranVerseWidget : GlanceAppWidget() {
                     contentAlignment = Alignment.Center,
                     modifier = GlanceModifier
                         .fillMaxSize()
-                        .background(ColorProvider(Color.Transparent))
+                        .background(ColorProvider(palette.surfaceContainerColor))
+                        .cornerRadius(28.dp)
                         .clickable(tapAction)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Image(
                         provider = ImageProvider(bitmap),
@@ -301,29 +170,26 @@ class TransparentQuranVerseWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 /**
- * Widget 3 (transparent): Pure white bespoke calligraphic weekday artwork (shadow-free) with
- * Gregorian • Hijri date line directly below.
- * Single tap opens the Calendar screen; double tap toggles bottom date visibility.
+ * Widget 3: M3 Expressive layered squircle card showing Dima Thuluth Arabic weekday calligraphy
+ * (shadow-free) with optional Gregorian • Hijri date line directly below.
+ * Tapping opens the phone's default Calendar app; bottom date visibility is controlled in Settings -> Widgets.
  */
 class CalligraphyWeekdayWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
-    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.applicationContext as MihrabApplication
         val prefsFlow = app.container.preferencesDataStore.preferencesFlow
         val initialPrefs = prefsFlow.first()
-        val tapAction = actionRunCallback<WeekdayWidgetTapAction>()
+        val clickAction = WidgetDestinations.openPhoneCalendarAction(context)
 
         provideContent {
             val prefs by prefsFlow.collectAsState(initial = initialPrefs)
-            val glancePrefs = currentState<Preferences>()
-            val showBottomDate = glancePrefs[GLANCE_WEEKDAY_SHOW_BOTTOM_DATE_KEY] ?: prefs.weekdayWidgetShowBottomDate
-
             val zoneId = runCatching { ZoneId.of(prefs.timezoneId) }.getOrElse { ZoneId.systemDefault() }
             val today = LocalDate.now(zoneId)
             val hijri = HijriCalendarEngine.fromGregorian(today, prefs.hijriOffsetDays)
+            val palette = WidgetThemeResolver.resolve(context, prefs)
 
             val size = LocalSize.current
             val scale = context.resources.displayMetrics.density.coerceIn(2.0f, 3.2f)
@@ -338,7 +204,8 @@ class CalligraphyWeekdayWidget : GlanceAppWidget() {
                 heightPx = heightPx,
                 today = today,
                 hijri = hijri,
-                showBottomDate = showBottomDate
+                showBottomDate = prefs.weekdayWidgetShowBottomDate,
+                colors = palette
             )
             val contentDesc = "${WidgetShapeRenderer.weekdayPlainAr(today.dayOfWeek)} — " +
                 "${today.dayOfMonth} ${WidgetShapeRenderer.gregorianMonthPlainAr(today.monthValue)}, " +
@@ -349,8 +216,10 @@ class CalligraphyWeekdayWidget : GlanceAppWidget() {
                     contentAlignment = Alignment.Center,
                     modifier = GlanceModifier
                         .fillMaxSize()
-                        .background(ColorProvider(Color.Transparent))
-                        .clickable(tapAction)
+                        .background(ColorProvider(palette.primaryContainerColor))
+                        .cornerRadius(28.dp)
+                        .clickable(clickAction)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Image(
                         provider = ImageProvider(bitmap),

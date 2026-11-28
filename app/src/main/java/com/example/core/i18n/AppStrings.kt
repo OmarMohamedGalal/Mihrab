@@ -162,7 +162,23 @@ data class AppStrings(
     val aboutAppLabel: String,
     val privacyPolicyLabel: String,
     val qiblaSection: String,
-    val sensorDiagnosticsLabel: String
+    val sensorDiagnosticsLabel: String,
+    // Widgets Preview
+    val widgetsSettingsLabel: String,
+    val widgetsSettingsSubtitle: String,
+    val widgetsPreviewTitle: String,
+    val widgetsPreviewHint: String,
+    val showBottomDateLabel: String,
+    val hideBottomDateLabel: String,
+    val bottomDateShownStatus: String,
+    val bottomDateHiddenStatus: String,
+    val opensPhoneCalendarLabel: String,
+    val opensHijriCalendarLabel: String,
+    val opensPrayerTimesLabel: String,
+    val opensQiblaCompassLabel: String,
+    val tapCyclesVerseLabel: String,
+    val nextVerseButtonLabel: String,
+    val addToHomeScreenLabel: String
 ) {
     fun prayerName(type: PrayerType): String = when (type) {
         PrayerType.FAJR -> fajr
@@ -315,7 +331,22 @@ val EnglishStrings = AppStrings(
     aboutAppLabel = "About Mihrab",
     privacyPolicyLabel = "Offline-First Privacy",
     qiblaSection = "Qibla & Sensors",
-    sensorDiagnosticsLabel = "Sensor Status & Calibration"
+    sensorDiagnosticsLabel = "Sensor Status & Calibration",
+    widgetsSettingsLabel = "Home Screen Widgets",
+    widgetsSettingsSubtitle = "Preview all widgets & toggle bottom date lines",
+    widgetsPreviewTitle = "Home Screen Widgets",
+    widgetsPreviewHint = "Live previews synced with your current Material 3 Expressive colors, location, and Hijri date.",
+    showBottomDateLabel = "Show bottom date",
+    hideBottomDateLabel = "Hide bottom date",
+    bottomDateShownStatus = "Bottom date visible",
+    bottomDateHiddenStatus = "Bottom date hidden",
+    opensPhoneCalendarLabel = "Opens phone calendar",
+    opensHijriCalendarLabel = "Opens Mihrab Hijri calendar",
+    opensPrayerTimesLabel = "Opens Prayer Times",
+    opensQiblaCompassLabel = "Opens Qibla Compass",
+    tapCyclesVerseLabel = "Tap widget for next ayah",
+    nextVerseButtonLabel = "Next Ayah",
+    addToHomeScreenLabel = "Add to Home"
 )
 
 val ArabicStrings = AppStrings(
@@ -459,7 +490,22 @@ val ArabicStrings = AppStrings(
     aboutAppLabel = "عن تطبيق محراب",
     privacyPolicyLabel = "الخصوصية والعمل دون إنترنت",
     qiblaSection = "القبلة والمستشعرات",
-    sensorDiagnosticsLabel = "حالة المستشعر والمعايرة"
+    sensorDiagnosticsLabel = "حالة المستشعر والمعايرة",
+    widgetsSettingsLabel = "ويدجت الشاشة الرئيسية",
+    widgetsSettingsSubtitle = "معاينة جميع الويدجت والتحكم في سطر التاريخ السفلي",
+    widgetsPreviewTitle = "ويدجت الشاشة الرئيسية",
+    widgetsPreviewHint = "معاينة حيّة بألوان Material 3 Expressive الحالية وموقعك والتاريخ الهجري.",
+    showBottomDateLabel = "إظهار التاريخ السفلي",
+    hideBottomDateLabel = "إخفاء التاريخ السفلي",
+    bottomDateShownStatus = "التاريخ السفلي ظاهر",
+    bottomDateHiddenStatus = "التاريخ السفلي مخفي",
+    opensPhoneCalendarLabel = "يفتح تقويم الهاتف",
+    opensHijriCalendarLabel = "يفتح التقويم الهجري في محراب",
+    opensPrayerTimesLabel = "يفتح مواقيت الصلاة",
+    opensQiblaCompassLabel = "يفتح بوصلة القبلة",
+    tapCyclesVerseLabel = "اضغط لتغيير الآية",
+    nextVerseButtonLabel = "الآية التالية",
+    addToHomeScreenLabel = "إضافة للشاشة"
 )
 
 val LocalStrings = staticCompositionLocalOf { EnglishStrings }

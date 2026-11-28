@@ -5,21 +5,24 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.azkar.AzkarRepository
 import com.example.data.preferences.UserPreferences
 import com.example.domain.calendar.HijriCalendarEngine
 import com.example.domain.prayer.PrayerType
-import com.example.widgets.CalendarWidgetTapCoordinator
+import com.example.ui.theme.AppColorPalette
+import com.example.ui.theme.ThemeMode
 import com.example.widgets.CalligraphyMonthWidgetReceiver
 import com.example.widgets.CalligraphyWeekdayWidgetReceiver
 import com.example.widgets.ChangeQuranVerseAction
+import com.example.widgets.DayCardWidgetReceiver
 import com.example.widgets.HijriDateWidgetReceiver
 import com.example.widgets.PrayerGlanceWidgetReceiver
 import com.example.widgets.PrayerTimetableWidgetReceiver
@@ -33,14 +36,12 @@ import com.example.widgets.WidgetUpdater
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -507,7 +508,7 @@ class WidgetsTest {
             assertTrue((0 until bmp.height step 6).any { y -> (0 until bmp.width step 6).any { x -> Color.alpha(bmp.getPixel(x, y)) > 0 } })
         }
 
-        // Verify showBottomDate=false omits bottom date cleanly on both Month and Weekday widgets
+        // Verify showBottomDate=false omits bottom date cleanly on both Month and Weekday M3 shaped widgets
         val monthNoBottom = WidgetShapeRenderer.createTransparentMonthDateBitmap(
             context = context,
             widthPx = 760,
@@ -524,81 +525,154 @@ class WidgetsTest {
             hijri = hijriNov27,
             showBottomDate = false
         )
-        val weekdayNoBottomPixels = (0 until weekdayNoBottom.height step 4).sumOf { y ->
-            (0 until weekdayNoBottom.width step 4).count { x -> Color.alpha(weekdayNoBottom.getPixel(x, y)) > 0 }
+        var monthDiffCount = 0
+        var weekdayDiffCount = 0
+        for (y in 0 until monthBitmap.height step 2) {
+            for (x in 0 until monthBitmap.width step 2) {
+                if (monthBitmap.getPixel(x, y) != monthNoBottom.getPixel(x, y)) monthDiffCount++
+                if (weekdayBitmap.getPixel(x, y) != weekdayNoBottom.getPixel(x, y)) weekdayDiffCount++
+            }
         }
-        assertTrue("Weekday bitmap without bottom date must still draw calligraphy", weekdayNoBottomPixels > 60)
+        assertTrue("Month bitmap with vs without bottom date must differ in rendered pixels", monthDiffCount > 50)
+        assertTrue("Weekday bitmap with vs without bottom date must differ in rendered pixels", weekdayDiffCount > 50)
+
+        // Verify expressive M3 backgrounds respond to palette and dark/light theme changes
+        val emeraldLightPalette = WidgetThemeResolver.resolve(
+            context,
+            UserPreferences(themeMode = ThemeMode.LIGHT, dynamicColor = false, palette = AppColorPalette.OASIS_EMERALD)
+        )
+        val goldDarkPalette = WidgetThemeResolver.resolve(
+            context,
+            UserPreferences(themeMode = ThemeMode.DARK, dynamicColor = false, palette = AppColorPalette.MAKKAH_GOLD)
+        )
+        val monthEmerald = WidgetShapeRenderer.createTransparentMonthDateBitmap(
+            context = context,
+            widthPx = 760,
+            heightPx = 360,
+            today = nov27,
+            hijri = hijriNov27,
+            colors = emeraldLightPalette
+        )
+        val monthGoldDark = WidgetShapeRenderer.createTransparentMonthDateBitmap(
+            context = context,
+            widthPx = 760,
+            heightPx = 360,
+            today = nov27,
+            hijri = hijriNov27,
+            colors = goldDarkPalette
+        )
+        assertEquals(Color.TRANSPARENT, monthEmerald.getPixel(0, 0))
+        assertEquals(Color.TRANSPARENT, monthGoldDark.getPixel(0, 0))
+        val emeraldForegroundColors = buildSet {
+            for (y in 0 until monthEmerald.height step 4) {
+                for (x in 0 until monthEmerald.width step 4) {
+                    val p = monthEmerald.getPixel(x, y)
+                    if (Color.alpha(p) > 200) add(p)
+                }
+            }
+        }
+        val goldDarkForegroundColors = buildSet {
+            for (y in 0 until monthGoldDark.height step 4) {
+                for (x in 0 until monthGoldDark.width step 4) {
+                    val p = monthGoldDark.getPixel(x, y)
+                    if (Color.alpha(p) > 200) add(p)
+                }
+            }
+        }
+        assertTrue(emeraldForegroundColors.isNotEmpty() && goldDarkForegroundColors.isNotEmpty())
+        assertNotEquals(emeraldForegroundColors, goldDarkForegroundColors)
+
+        // Verify all 9 widget receivers are registered in manifest
+        assertTrue(actualClasses.contains(DayCardWidgetReceiver::class.java.name))
+
+        // Verify non-Hijri calendar widgets open phone's default calendar app, not Mihrab
+        val phoneCalIntent = WidgetDestinations.openPhoneCalendarIntent(context)
+        assertNotEquals(MainActivity::class.java.name, phoneCalIntent.component?.className)
         assertTrue(
-            "Month bitmap without bottom date must draw fewer pixels than with bottom date",
-            (0 until monthNoBottom.height step 4).sumOf { y ->
-                (0 until monthNoBottom.width step 4).count { x -> Color.alpha(monthNoBottom.getPixel(x, y)) > 0 }
-            } < monthNonTransparentPixels
+            phoneCalIntent.action == Intent.ACTION_MAIN &&
+                phoneCalIntent.categories?.contains(Intent.CATEGORY_APP_CALENDAR) == true ||
+                phoneCalIntent.action == Intent.ACTION_VIEW
         )
 
-        // Verify double-tap toggles bottom date without opening app; single-tap opens Calendar
-        CalendarWidgetTapCoordinator.resetForTest()
+        // Verify Hijri Date widget intent still targets Mihrab's in-app Hijri calendar
+        val hijriIntent = WidgetDestinations.openAppIntent(context, WidgetDestinations.CALENDAR)
+        assertEquals(WidgetDestinations.CALENDAR, hijriIntent.getStringExtra(WidgetDestinations.EXTRA_WIDGET_DESTINATION))
+    }
+
+    @Test
+    fun settingsWidgetsButtonOpensPreviewPageWithAllWidgetsAndBottomDateToggles() {
+        val app = ApplicationProvider.getApplicationContext<MihrabApplication>()
         val store = app.container.preferencesDataStore
-        assertTrue(store.preferencesFlow.first().monthWidgetShowBottomDate)
-        assertTrue(store.preferencesFlow.first().weekdayWidgetShowBottomDate)
-
-        val shadowApp = org.robolectric.Shadows.shadowOf(app)
-        shadowApp.clearNextStartedActivities()
-
-        val testGlanceId = object : androidx.glance.GlanceId {}
-        // Double tap on Month widget (2 taps inside window)
-        coroutineScope {
-            val t1 = async {
-                CalendarWidgetTapCoordinator.handleTap(context, testGlanceId, isMonthWidget = true, doubleTapWindowMs = 150L)
-            }
-            kotlinx.coroutines.delay(40L)
-            val t2 = async {
-                CalendarWidgetTapCoordinator.handleTap(context, testGlanceId, isMonthWidget = true, doubleTapWindowMs = 150L)
-            }
-            t1.await()
-            t2.await()
+        runBlocking {
+            store.updateMonthWidgetShowBottomDate(true)
+            store.updateWeekdayWidgetShowBottomDate(true)
         }
-        assertFalse("Double-tap must hide bottom date on Month widget", store.preferencesFlow.first().monthWidgetShowBottomDate)
-        assertNull("Double-tap must NOT launch MainActivity", shadowApp.nextStartedActivity)
 
-        // Double tap again restores bottom date on Month widget
-        coroutineScope {
-            val t3 = async {
-                CalendarWidgetTapCoordinator.handleTap(context, testGlanceId, isMonthWidget = true, doubleTapWindowMs = 150L)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("nav_settings").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_widgets_button").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("widgets_preview_list").assertExists()
+
+            // Toggle Month widget bottom date OFF via explicit preview button
+            composeRule.onNodeWithTag("widgets_preview_list")
+                .performScrollToNode(hasTestTag("toggle_month_bottom_date_button"))
+            composeRule.onNodeWithTag("toggle_month_bottom_date_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag("toggle_month_bottom_date_button") and
+                        androidx.compose.ui.test.hasText(com.example.core.i18n.EnglishStrings.showBottomDateLabel)
+                ).fetchSemanticsNodes().isNotEmpty()
             }
-            kotlinx.coroutines.delay(40L)
-            val t4 = async {
-                CalendarWidgetTapCoordinator.handleTap(context, testGlanceId, isMonthWidget = true, doubleTapWindowMs = 150L)
+
+            // Toggle Weekday widget bottom date OFF via explicit preview button
+            composeRule.onNodeWithTag("widgets_preview_list")
+                .performScrollToNode(hasTestTag("toggle_weekday_bottom_date_button"))
+            composeRule.onNodeWithTag("toggle_weekday_bottom_date_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag("toggle_weekday_bottom_date_button") and
+                        androidx.compose.ui.test.hasText(com.example.core.i18n.EnglishStrings.showBottomDateLabel)
+                ).fetchSemanticsNodes().isNotEmpty()
             }
-            t3.await()
-            t4.await()
+
+            assertFalse(runBlocking { store.preferencesFlow.first().monthWidgetShowBottomDate })
+            assertFalse(runBlocking { store.preferencesFlow.first().weekdayWidgetShowBottomDate })
+
+            // Toggle Month back ON
+            composeRule.onNodeWithTag("widgets_preview_list")
+                .performScrollToNode(hasTestTag("toggle_month_bottom_date_button"))
+            composeRule.onNodeWithTag("toggle_month_bottom_date_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag("toggle_month_bottom_date_button") and
+                        androidx.compose.ui.test.hasText(com.example.core.i18n.EnglishStrings.hideBottomDateLabel)
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(runBlocking { store.preferencesFlow.first().monthWidgetShowBottomDate })
+
+            // Scroll to verify all remaining widget cards exist in preview list
+            listOf(
+                "widget_preview_card_calligraphy_quran",
+                "widget_preview_card_next_prayer",
+                "widget_preview_card_timetable",
+                "widget_preview_card_hijri",
+                "widget_preview_card_day_card",
+                "widget_preview_card_qibla",
+                "widget_preview_card_quran_classic"
+            ).forEach { tag ->
+                composeRule.onNodeWithTag("widgets_preview_list").performScrollToNode(hasTestTag(tag))
+                composeRule.onNodeWithTag(tag).assertExists()
+            }
         }
-        assertTrue("Second double-tap must restore bottom date on Month widget", store.preferencesFlow.first().monthWidgetShowBottomDate)
-        assertNull("Double-tap must NOT launch MainActivity", shadowApp.nextStartedActivity)
 
-        // Double tap on Weekday widget
-        coroutineScope {
-            val w1 = async {
-                CalendarWidgetTapCoordinator.handleTap(context, testGlanceId, isMonthWidget = false, doubleTapWindowMs = 150L)
-            }
-            kotlinx.coroutines.delay(40L)
-            val w2 = async {
-                CalendarWidgetTapCoordinator.handleTap(context, testGlanceId, isMonthWidget = false, doubleTapWindowMs = 150L)
-            }
-            w1.await()
-            w2.await()
-        }
-        assertFalse("Double-tap must hide bottom date on Weekday widget", store.preferencesFlow.first().weekdayWidgetShowBottomDate)
-        assertNull("Double-tap must NOT launch MainActivity", shadowApp.nextStartedActivity)
-
-        // Single tap on Weekday widget opens Calendar destination
-        CalendarWidgetTapCoordinator.handleTap(context, testGlanceId, isMonthWidget = false, doubleTapWindowMs = 100L)
-        val launched = shadowApp.nextStartedActivity
-        assertNotNull("Single tap must launch MainActivity", launched)
-        assertEquals(WidgetDestinations.CALENDAR, launched.getStringExtra(WidgetDestinations.EXTRA_WIDGET_DESTINATION))
-
-        // Restore default true for cleanliness
-        if (!store.preferencesFlow.first().weekdayWidgetShowBottomDate) {
-            store.toggleWeekdayWidgetBottomDate()
+        // Restore defaults cleanly
+        runBlocking {
+            store.updateMonthWidgetShowBottomDate(true)
+            store.updateWeekdayWidgetShowBottomDate(true)
         }
     }
 }

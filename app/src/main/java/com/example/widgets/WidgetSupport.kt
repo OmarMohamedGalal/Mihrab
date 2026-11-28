@@ -13,6 +13,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
+import android.provider.CalendarContract
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -62,8 +63,11 @@ import com.example.ui.theme.PlumSurfaceContainerHighDark
 import com.example.ui.theme.PlumSurfaceContainerHighLight
 import com.example.ui.theme.ThemeMode
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sign
 import kotlin.math.sin
 
 object WidgetDestinations {
@@ -82,6 +86,29 @@ object WidgetDestinations {
 
     fun openAppAction(context: Context, destination: String): Action {
         return actionStartActivity(openAppIntent(context, destination))
+    }
+
+    fun openPhoneCalendarIntent(context: Context): Intent {
+        val mainCalendar = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_APP_CALENDAR)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val resolvedMain = runCatching { mainCalendar.resolveActivity(context.packageManager) }.getOrNull()
+        if (resolvedMain != null) {
+            return mainCalendar
+        }
+        val timeUri = CalendarContract.CONTENT_URI.buildUpon()
+            .appendPath("time")
+            .build()
+        val viewCalendar = Intent(Intent.ACTION_VIEW, timeUri).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val resolvedView = runCatching { viewCalendar.resolveActivity(context.packageManager) }.getOrNull()
+        return if (resolvedView != null) viewCalendar else mainCalendar
+    }
+
+    fun openPhoneCalendarAction(context: Context): Action {
+        return actionStartActivity(openPhoneCalendarIntent(context))
     }
 }
 
@@ -707,9 +734,13 @@ object WidgetShapeRenderer {
         }
     }
 
+    private fun colorWithAlpha(@ColorInt baseColor: Int, alphaByte: Int): Int =
+        (baseColor and 0x00FFFFFF) or ((alphaByte.coerceIn(0, 255)) shl 24)
+
     /**
-     * Widget 1 (transparent): Faded Arabic-Indic day-of-month stacked behind wide sweeping
-     * Dima Thuluth month calligraphy (shadow-free) with optional small Arabic-Indic Hijri date below.
+     * Widget 1: Foreground layer for M3 rounded-rectangle Month card showing faded Arabic-Indic
+     * day-of-month stacked behind wide sweeping Dima Thuluth month calligraphy (shadow-free)
+     * and optional bottom date.
      */
     fun createTransparentMonthDateBitmap(
         context: Context,
@@ -717,7 +748,8 @@ object WidgetShapeRenderer {
         heightPx: Int,
         today: LocalDate,
         hijri: HijriDate,
-        showBottomDate: Boolean = true
+        showBottomDate: Boolean = true,
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
     ): Bitmap {
         val w = widthPx.coerceIn(320, 1280)
         val h = heightPx.coerceIn(140, 720)
@@ -735,19 +767,19 @@ object WidgetShapeRenderer {
 
         val calliPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = calliTypeface
-            color = android.graphics.Color.WHITE
+            color = colors.onPrimaryContainer
             textAlign = Paint.Align.CENTER
             style = Paint.Style.FILL
         }
         val maxCalliW = w * 0.90f
-        val maxCalliH = h * 0.72f
+        val maxCalliH = h * 0.66f
         val template = gregorianMonthCalligraphyTemplate(today.monthValue)
         val (monthText, calliBounds) = fitCalligraphyTextAndSize(
             template = template,
             paint = calliPaint,
             targetWidth = maxCalliW,
             maxHeight = maxCalliH,
-            initialSize = h * 0.62f
+            initialSize = h * 0.56f
         )
         val calliSize = calliPaint.textSize
 
@@ -764,12 +796,12 @@ object WidgetShapeRenderer {
         // Small, crisp bottom date line (no shadow)
         val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = subTypeface
-            color = 0xE0FFFFFF.toInt()
+            color = colors.primary
             textAlign = Paint.Align.CENTER
         }
         var subSize = min(h * 0.088f, calliSize * 0.24f).coerceAtLeast(13f)
         subPaint.textSize = subSize
-        val maxSubW = w * 0.76f
+        val maxSubW = w * 0.84f
         val measuredSubW = subPaint.measureText(subText)
         if (measuredSubW > maxSubW && measuredSubW > 0f) {
             subSize *= (maxSubW / measuredSubW)
@@ -786,8 +818,8 @@ object WidgetShapeRenderer {
 
         val cx = w * 0.5f
         val stackTopY = ((h - totalStackH) * 0.50f).coerceIn(
-            h * 0.04f,
-            (h - totalStackH - h * 0.04f).coerceAtLeast(h * 0.04f)
+            h * 0.06f,
+            (h - totalStackH - h * 0.06f).coerceAtLeast(h * 0.06f)
         )
         val calliBaselineY = stackTopY - calliBounds.top
         val calliVisualBottom = calliBaselineY + calliBounds.bottom
@@ -798,8 +830,8 @@ object WidgetShapeRenderer {
         val kashidaCenterX = (cx + (suffixW - prefixW) * 0.5f).coerceIn(w * 0.36f, w * 0.64f)
         val kashidaBottomY = calliBaselineY + kashidaBounds.bottom.toFloat()
         val digitsTopY = stackTopY + calliH * 0.14f
-        val digitsBottomY = kashidaBottomY.coerceAtLeast(digitsTopY + h * 0.20f)
-        val targetDigitsH = (digitsBottomY - digitsTopY).coerceAtLeast(h * 0.22f)
+        val digitsBottomY = kashidaBottomY.coerceAtLeast(digitsTopY + h * 0.19f)
+        val targetDigitsH = (digitsBottomY - digitsTopY).coerceAtLeast(h * 0.21f)
 
         val digitsPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = calliTypeface
@@ -813,7 +845,7 @@ object WidgetShapeRenderer {
             digitsPaint.textSize *= (targetDigitsH / digitsBounds.height().toFloat())
             digitsPaint.getTextBounds(dayDigits, 0, dayDigits.length, digitsBounds)
         }
-        val maxDigitsW = min(w * 0.26f, openSpanW * 0.80f)
+        val maxDigitsW = min(w * 0.25f, openSpanW * 0.78f)
         if (digitsBounds.width() > maxDigitsW && digitsBounds.width() > 0) {
             digitsPaint.textSize *= (maxDigitsW / digitsBounds.width().toFloat())
             digitsPaint.getTextBounds(dayDigits, 0, dayDigits.length, digitsBounds)
@@ -827,7 +859,12 @@ object WidgetShapeRenderer {
             actualDigitsTopY,
             0f,
             actualDigitsBottomY,
-            intArrayOf(0xADFFFFFF.toInt(), 0x78FFFFFF, 0x22FFFFFF, 0x00FFFFFF),
+            intArrayOf(
+                colorWithAlpha(colors.primary, 0xB4),
+                colorWithAlpha(colors.primary, 0x76),
+                colorWithAlpha(colors.primary, 0x24),
+                colorWithAlpha(colors.primary, 0x00)
+            ),
             floatArrayOf(0f, 0.45f, 0.85f, 1f),
             Shader.TileMode.CLAMP
         )
@@ -836,7 +873,7 @@ object WidgetShapeRenderer {
         canvas.drawText(monthText, cx, calliBaselineY, calliPaint)
 
         if (showBottomDate) {
-            val subBaselineY = (calliVisualBottom + gapPx - subBounds.top).coerceAtMost(h - h * 0.04f)
+            val subBaselineY = (calliVisualBottom + gapPx - subBounds.top).coerceAtMost(h - h * 0.05f)
             canvas.drawText(subText, cx, subBaselineY, subPaint)
         }
 
@@ -844,15 +881,16 @@ object WidgetShapeRenderer {
     }
 
     /**
-     * Widget 2 (transparent): QCF1-Madina Quran Ayah with ornate brackets anchored at the
-     * exact start (top-right) and end (bottom-left) of the Ayah, plus calligraphic Surah name
-     * & ornate Ayah rosette centered below.
+     * Widget 2: Foreground layer for M3 rounded-rectangle Quran Ayah card with QCF1-Madina Quran Ayah,
+     * ornate brackets anchored at the exact start and end of the Ayah, plus calligraphic
+     * Surah name & ornate Ayah rosette inside a high-contrast M3 tonal pill below.
      */
     fun createTransparentQuranAyahBitmap(
         context: Context,
         widthPx: Int,
         heightPx: Int,
-        verse: DailyVerseItem
+        verse: DailyVerseItem,
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
     ): Bitmap {
         val w = widthPx.coerceIn(320, 1280)
         val h = heightPx.coerceIn(110, 640)
@@ -869,32 +907,30 @@ object WidgetShapeRenderer {
 
         val arPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = quranTypeface
-            color = android.graphics.Color.WHITE
+            color = colors.onPrimaryContainer
             style = Paint.Style.FILL
-            setShadowLayer(max(1.5f, h * 0.014f), 0f, 1f, 0x38000000)
         }
         val surahPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = surahTypeface
-            color = 0xF5FFFFFF.toInt()
+            color = colors.onPrimaryContainer
             textAlign = Paint.Align.CENTER
-            setShadowLayer(max(1.2f, h * 0.011f), 0f, 1f, 0x38000000)
         }
 
-        var arFontSize = (h * 0.28f).coerceAtLeast(20f)
+        var arFontSize = (h * 0.30f).coerceAtLeast(20f)
         var arLayout: StaticLayout
         var surahBounds: Rect
         var gapPx: Float
         var rosetteR: Float
         var rosetteGap: Float
-        val maxArCanvasW = (w * 0.70f).toInt().coerceAtLeast(140)
-        val maxContentH = h * 0.88f
+        val maxArCanvasW = (w * 0.74f).toInt().coerceAtLeast(140)
+        val maxContentH = h * 0.84f
 
         var attempts = 0
         while (true) {
             arPaint.textSize = arFontSize
             val hasExplicitNewline = arText.contains('\n')
             val singleLineW = if (hasExplicitNewline) Float.MAX_VALUE else arPaint.measureText(arText)
-            val targetArW = if (singleLineW <= w * 0.70f) {
+            val targetArW = if (singleLineW <= w * 0.74f) {
                 (singleLineW + 12f).toInt().coerceAtMost(maxArCanvasW)
             } else {
                 maxArCanvasW
@@ -906,8 +942,7 @@ object WidgetShapeRenderer {
                 .setLineSpacing(0f, 1.08f)
                 .build()
 
-            // Scale Surah name glyph visually to ~50% of Ayah font size (matching reference photo proportion)
-            val targetSurahH = (arFontSize * 0.50f).coerceIn(16f, h * 0.15f)
+            val targetSurahH = (arFontSize * 0.56f).coerceIn(17f, h * 0.16f)
             surahPaint.textSize = targetSurahH
             surahBounds = Rect()
             surahPaint.getTextBounds(surahGlyph, 0, surahGlyph.length, surahBounds)
@@ -916,22 +951,22 @@ object WidgetShapeRenderer {
                 surahPaint.getTextBounds(surahGlyph, 0, surahGlyph.length, surahBounds)
             }
 
-            rosetteR = (surahBounds.height().toFloat().coerceAtLeast(16f) * 0.40f).coerceAtLeast(8.5f)
+            rosetteR = (surahBounds.height().toFloat().coerceAtLeast(16f) * 0.40f).coerceAtLeast(9f)
             rosetteGap = max(6f, rosetteR * 0.55f)
             gapPx = max(6f, h * 0.055f)
 
-            val footerH = max(surahBounds.height().toFloat(), rosetteR * 2.2f)
+            val footerH = max(surahBounds.height().toFloat(), rosetteR * 2.2f) + max(10f, h * 0.055f)
             val totalH = arLayout.height.toFloat() + gapPx + footerH
             val bracketSpace = arFontSize * 1.25f
             val fitsHorizontally = (0 until arLayout.lineCount).all { lineIdx ->
-                (arLayout.getLineRight(lineIdx) - arLayout.getLineLeft(lineIdx)) + bracketSpace * 2f <= w * 0.94f
+                (arLayout.getLineRight(lineIdx) - arLayout.getLineLeft(lineIdx)) + bracketSpace * 2f <= w * 0.92f
             }
 
             if ((totalH <= maxContentH && arLayout.lineCount <= 2 && fitsHorizontally) ||
-                arFontSize <= 16f ||
+                arFontSize <= 14f ||
                 attempts >= 12
             ) {
-                if (totalH > maxContentH && arFontSize > 14f && attempts < 18) {
+                if (totalH > maxContentH && arFontSize > 13f && attempts < 18) {
                     arFontSize *= 0.88f
                     attempts++
                     continue
@@ -943,9 +978,10 @@ object WidgetShapeRenderer {
         }
 
         val arHeight = arLayout.height.toFloat()
-        val footerH = max(surahBounds.height().toFloat(), rosetteR * 2.2f)
+        val pillPadV = max(5f, h * 0.028f)
+        val footerH = max(surahBounds.height().toFloat(), rosetteR * 2.2f) + pillPadV * 2f
         val totalH = arHeight + gapPx + footerH
-        val topY = ((h - totalH) * 0.5f).coerceAtLeast(4f)
+        val topY = ((h - totalH) * 0.5f).coerceAtLeast(h * 0.06f)
         val cx = w * 0.5f
         val arOffsetX = cx - arLayout.width * 0.5f
 
@@ -954,31 +990,42 @@ object WidgetShapeRenderer {
         arLayout.draw(canvas)
         canvas.restore()
 
-        // Anchor opening bracket directly at the RTL start of the Ayah (line 0 right edge)
-        // and closing bracket directly at the RTL end of the Ayah (last line left edge)
         val arFm = arPaint.fontMetrics
         val opticalCenterOffset = (arFm.ascent + arFm.descent) * 0.34f
-        val bracketH = (arFontSize * 1.22f).coerceAtLeast(26f)
-        val bracketPad = arFontSize * 0.54f
+        val bracketH = (arFontSize * 1.18f).coerceAtLeast(24f)
+        val bracketPad = arFontSize * 0.52f
 
         val firstLine = 0
         val lastLine = (arLayout.lineCount - 1).coerceAtLeast(0)
         val startRightX = (arOffsetX + arLayout.getLineRight(firstLine) + bracketPad)
-            .coerceAtMost(w - bracketH * 0.35f)
+            .coerceAtMost(w * 0.95f - bracketH * 0.35f)
         val startCenterY = topY + arLayout.getLineBaseline(firstLine).toFloat() + opticalCenterOffset
 
         val endLeftX = (arOffsetX + arLayout.getLineLeft(lastLine) - bracketPad * 1.12f)
-            .coerceAtLeast(bracketH * 0.35f)
+            .coerceAtLeast(w * 0.05f + bracketH * 0.35f)
         val endCenterY = topY + arLayout.getLineBaseline(lastLine).toFloat() + opticalCenterOffset
 
         drawOrnateQuranBracket(canvas, startRightX, startCenterY, bracketH, openRightSide = true, paint = arPaint)
         drawOrnateQuranBracket(canvas, endLeftX, endCenterY, bracketH, openRightSide = false, paint = arPaint)
 
-        // Centered calligraphic Surah name + Ayah rosette medallion directly under the Ayah
+        // Centered M3 tonal pill containing calligraphic Surah name + Ayah rosette medallion
         val footerCenterY = topY + arHeight + gapPx + footerH * 0.5f
         val surahW = max(surahPaint.measureText(surahGlyph), surahBounds.width().toFloat())
         val rosetteD = rosetteR * 2f
         val groupW = rosetteD + rosetteGap + surahW
+        val pillPadH = max(14f, rosetteR * 1.2f)
+        val pillRect = RectF(
+            cx - groupW * 0.5f - pillPadH,
+            footerCenterY - footerH * 0.5f,
+            cx + groupW * 0.5f + pillPadH,
+            footerCenterY + footerH * 0.5f
+        )
+        val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.primaryContainer
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(pillRect, footerH * 0.5f, footerH * 0.5f, pillBgPaint)
+
         val groupLeft = cx - groupW * 0.5f
         val rosetteCenterX = groupLeft + rosetteR
         val surahCenterX = groupLeft + rosetteD + rosetteGap + surahW * 0.5f
@@ -999,8 +1046,8 @@ object WidgetShapeRenderer {
     }
 
     /**
-     * Widget 3 (transparent): Wide sweeping Dima Thuluth Arabic weekday calligraphy
-     * (shadow-free) + optional small Gregorian • Hijri date line directly below.
+     * Widget 3: Foreground layer for M3 rounded-rectangle Weekday card showing wide sweeping Dima Thuluth
+     * Arabic weekday calligraphy (shadow-free) + optional small Gregorian • Hijri date line below.
      */
     fun createTransparentWeekdayBitmap(
         context: Context,
@@ -1008,7 +1055,8 @@ object WidgetShapeRenderer {
         heightPx: Int,
         today: LocalDate,
         hijri: HijriDate,
-        showBottomDate: Boolean = true
+        showBottomDate: Boolean = true,
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
     ): Bitmap {
         val w = widthPx.coerceIn(320, 1280)
         val h = heightPx.coerceIn(140, 720)
@@ -1024,30 +1072,30 @@ object WidgetShapeRenderer {
 
         val calliPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = calliTypeface
-            color = android.graphics.Color.WHITE
+            color = colors.onPrimaryContainer
             textAlign = Paint.Align.CENTER
             style = Paint.Style.FILL
         }
         val maxCalliW = w * 0.90f
-        val maxCalliH = h * 0.72f
+        val maxCalliH = h * 0.66f
         val (weekdayText, calliBounds) = fitCalligraphyTextAndSize(
             template = weekdayCalligraphyTemplate(today.dayOfWeek),
             paint = calliPaint,
             targetWidth = maxCalliW,
             maxHeight = maxCalliH,
-            initialSize = h * 0.66f
+            initialSize = h * 0.60f
         )
         val calliSize = calliPaint.textSize
 
         // Small, crisp bottom date line (no shadow)
         val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = subTypeface
-            color = 0xE0FFFFFF.toInt()
+            color = colors.primary
             textAlign = Paint.Align.CENTER
         }
-        var subSize = min(h * 0.095f, calliSize * 0.25f).coerceAtLeast(13f)
+        var subSize = min(h * 0.090f, calliSize * 0.25f).coerceAtLeast(13f)
         subPaint.textSize = subSize
-        val maxSubW = w * 0.76f
+        val maxSubW = w * 0.84f
         val measuredSubW = subPaint.measureText(subText)
         if (measuredSubW > maxSubW && measuredSubW > 0f) {
             subSize *= (maxSubW / measuredSubW)
@@ -1057,15 +1105,15 @@ object WidgetShapeRenderer {
         val subBounds = Rect()
         subPaint.getTextBounds(subText, 0, subText.length, subBounds)
 
-        val gapPx = max(8f, h * 0.070f)
+        val gapPx = max(8f, h * 0.062f)
         val calliH = calliBounds.height().toFloat().coerceAtLeast(calliSize * 0.64f)
         val subH = if (showBottomDate) subBounds.height().toFloat().coerceAtLeast(subSize) else 0f
         val totalStackH = if (showBottomDate) calliH + gapPx + subH else calliH
 
         val cx = w * 0.5f
         val stackTopY = ((h - totalStackH) * 0.50f).coerceIn(
-            h * 0.04f,
-            (h - totalStackH - h * 0.04f).coerceAtLeast(h * 0.04f)
+            h * 0.06f,
+            (h - totalStackH - h * 0.06f).coerceAtLeast(h * 0.06f)
         )
         val calliBaselineY = stackTopY - calliBounds.top
         val calliVisualBottom = calliBaselineY + calliBounds.bottom
@@ -1073,7 +1121,7 @@ object WidgetShapeRenderer {
         canvas.drawText(weekdayText, cx, calliBaselineY, calliPaint)
 
         if (showBottomDate) {
-            val subBaselineY = (calliVisualBottom + gapPx - subBounds.top).coerceAtMost(h - h * 0.04f)
+            val subBaselineY = (calliVisualBottom + gapPx - subBounds.top).coerceAtMost(h - h * 0.06f)
             canvas.drawText(subText, cx, subBaselineY, subPaint)
         }
 
