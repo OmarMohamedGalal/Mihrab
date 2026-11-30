@@ -6,9 +6,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.ProvideAppLocalization
@@ -39,6 +43,7 @@ class MainActivity : ComponentActivity() {
     private val widgetRequestNonce = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = androidx.activity.SystemBarStyle.auto(
@@ -73,14 +78,16 @@ class MainActivity : ComponentActivity() {
                 isArabic = prefs.language == AppLanguage.ARABIC
             ) {
                 ProvideAppLocalization(language = prefs.language) {
-                    AppNavigation(
-                        mainUiState = mainUiState,
-                        mainViewModel = mainViewModel,
-                        quranViewModel = quranViewModel,
-                        dhikrViewModel = dhikrViewModel,
-                        widgetDestination = widgetTarget,
-                        widgetRequestNonce = requestNonce
-                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AppNavigation(
+                            mainUiState = mainUiState,
+                            mainViewModel = mainViewModel,
+                            quranViewModel = quranViewModel,
+                            dhikrViewModel = dhikrViewModel,
+                            widgetDestination = widgetTarget,
+                            widgetRequestNonce = requestNonce
+                        )
+                    }
                 }
             }
         }
