@@ -127,8 +127,20 @@ object PrayerTimeCalculator {
             }
         }
 
-        // Fixed minute offsets for methods like Umm Al-Qura & Qatar
-        val maghribH = sunsetH + params.method.maghribMinutesOffset / 60.0
+        // Maghrib angle (for Tehran 4.5° / Jafari 4.0°) or sunset + fixed minute offset (e.g. Jordan +5m, Dubai +3m)
+        val maghribBaseH = if (params.method.maghribAngle != null) {
+            computeSunTime(
+                jd = baseJd + sunsetH / 24.0,
+                latitude = params.latitude,
+                longitude = params.longitude,
+                tzOffsetHours = tzOffsetHours,
+                angleDeg = params.method.maghribAngle,
+                isMorning = false
+            ) ?: sunsetH
+        } else {
+            sunsetH
+        }
+        val maghribH = maghribBaseH + params.method.maghribMinutesOffset / 60.0
         if (params.method.ishaAngle == null) {
             val baseMinutes = params.method.ishaMinutesAfterMaghrib ?: 90
             val hijriDate = HijriCalendarEngine.fromGregorian(date, params.hijriAdjustmentDays)

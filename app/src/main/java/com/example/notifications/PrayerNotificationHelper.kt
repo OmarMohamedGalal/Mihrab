@@ -188,7 +188,8 @@ object PrayerNotificationHelper {
         } ?: Settings.System.DEFAULT_NOTIFICATION_URI
 
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_launcher_art)
+            .setSmallIcon(R.drawable.ic_notification_mihrab)
+            .setColor(0xFF3B82F6.toInt())
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -272,7 +273,8 @@ object PrayerNotificationHelper {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_LOCKSCREEN_STATUS)
-            .setSmallIcon(R.drawable.ic_launcher_art)
+            .setSmallIcon(R.drawable.ic_notification_mihrab)
+            .setColor(0xFF3B82F6.toInt())
             .setContentTitle(title)
             .setContentText(scheduleSummary)
             .setStyle(NotificationCompat.BigTextStyle().bigText(scheduleSummary))

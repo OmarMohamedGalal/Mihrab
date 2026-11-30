@@ -12,169 +12,52 @@ package com.example.data.azkar
 object AzkarExpansion {
     val hisnAlmuslimItems: List<AzkarItem> = listOf(
         AzkarItem(
-            id = "hm_0_0_mor",
-            category = AzkarCategory.MORNING,
-            arabicText = "أَعُوذُ بِاللَّهِ مِنَ الشَّيطَانِ الرَّجِيمِ ﴿اللَّهُ لاَ إِلَهَ إِلاَّ هُوَ الْحَيُّ الْقَيُّومُ لاَ تَأْخُذُهُ سِنَةٌ وَلاَ نَوْمٌ لَّهُ مَا فِي السَّمَوَاتِ وَمَا فِي الأَرْضِ مَن ذَا الَّذِي يَشْفَعُ عِنْدَهُ إِلاَّ بِإِذْنِهِ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ وَلاَ يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلاَّ بِمَا شَاء وَسِعَ كُرْسِيُّهُ السَّمَوَاتِ وَالْأَرْضَ وَلاَ يَؤُودُهُ حِفْظُهُمَا وَهُوَ الْعَلِيُّ الْعَظِيمُ﴾.",
-            transliteration = "",
-            translationEn = "Allah - there is no deity except Him, the Ever-Living, the Sustainer of [all] existence. Neither drowsiness overtakes Him nor sleep. To Him belongs whatever is in the heavens and whatever is on the earth. Who is it that can intercede with Him except by His permission? He knows what is [presently] before them and what will be after them, and they encompass not a thing of His knowledge except for what He wills. His Kursi extends over the heavens and the earth, and their preservation tires Him not. And He is the Most High, the Most Great.",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "أذكار الصباح والمساء"
-        ),
-        AzkarItem(
-            id = "hm_0_0_eve",
-            category = AzkarCategory.EVENING,
-            arabicText = "أَعُوذُ بِاللَّهِ مِنَ الشَّيطَانِ الرَّجِيمِ ﴿اللَّهُ لاَ إِلَهَ إِلاَّ هُوَ الْحَيُّ الْقَيُّومُ لاَ تَأْخُذُهُ سِنَةٌ وَلاَ نَوْمٌ لَّهُ مَا فِي السَّمَوَاتِ وَمَا فِي الأَرْضِ مَن ذَا الَّذِي يَشْفَعُ عِنْدَهُ إِلاَّ بِإِذْنِهِ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ وَلاَ يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلاَّ بِمَا شَاء وَسِعَ كُرْسِيُّهُ السَّمَوَاتِ وَالْأَرْضَ وَلاَ يَؤُودُهُ حِفْظُهُمَا وَهُوَ الْعَلِيُّ الْعَظِيمُ﴾.",
-            transliteration = "",
-            translationEn = "Allah - there is no deity except Him, the Ever-Living, the Sustainer of [all] existence. Neither drowsiness overtakes Him nor sleep. To Him belongs whatever is in the heavens and whatever is on the earth. Who is it that can intercede with Him except by His permission? He knows what is [presently] before them and what will be after them, and they encompass not a thing of His knowledge except for what He wills. His Kursi extends over the heavens and the earth, and their preservation tires Him not. And He is the Most High, the Most Great.",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "أذكار الصباح والمساء"
-        ),
-        AzkarItem(
-            id = "hm_0_1_mor",
-            category = AzkarCategory.MORNING,
-            arabicText = "بسم الله الرحمن الرحيم ﴿قُلْ هُوَ اللَّهُ أَحَدٌ* اللَّهُ الصَّمَدُ* لَمْ يَلِدْ وَلَمْ يُولَدْ* وَلَمْ يَكُن لَّهُ كُفُواً أَحَدٌ﴾.  بسم الله الرحمن الرحيم ﴿قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ* مِن شَرِّ مَا خَلَقَ* وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ* وَمِن شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ* وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ﴾.  بسم الله الرحمن الرحيم ﴿قُلْ أَعُوذُ بِرَبِّ النَّاسِ* مَلِكِ النَّاسِ* إِلَهِ النَّاسِ* مِن شَرِّ الْوَسْوَاسِ الْخَنَّاسِ* الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ* مِنَ الْجِنَّةِ وَ النَّاسِ﴾ (ثلاثَ مرَّاتٍ).",
-            transliteration = "",
-            translationEn = "([Soorah al-Ikhlaas (112)]( 1 )   Say, He is Allah, [who is] One,( 2 )   Allah, the Eternal Refuge.( 3 )   He neither begets nor is born,( 4 )   Nor is there to Him any equivalent.)([Soorah al-Falaq (113)] ( 1 )   Say, I seek refuge in the Lord of daybreak( 2 )   From the evil of that which He created( 3 )   And from the evil of darkness when it settles( 4 )   And from the evil of the blowers in knots( 5 )   And from the evil of an envier when he envies. )([Soorah an-Naas (114)])( 1 )   Say, I seek refuge in the Lord of mankind,( 2 )   The Sovereign of mankind.( 3 )   The God of mankind,( 4 )   From the evil of the retreating whisperer -( 5 )   Who whispers [evil] into the breasts of mankind -( 6 )   From among the jinn and mankind.",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 3,
-            titleAr = "أذكار الصباح والمساء"
-        ),
-        AzkarItem(
-            id = "hm_0_1_eve",
-            category = AzkarCategory.EVENING,
-            arabicText = "بسم الله الرحمن الرحيم ﴿قُلْ هُوَ اللَّهُ أَحَدٌ* اللَّهُ الصَّمَدُ* لَمْ يَلِدْ وَلَمْ يُولَدْ* وَلَمْ يَكُن لَّهُ كُفُواً أَحَدٌ﴾.  بسم الله الرحمن الرحيم ﴿قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ* مِن شَرِّ مَا خَلَقَ* وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ* وَمِن شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ* وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ﴾.  بسم الله الرحمن الرحيم ﴿قُلْ أَعُوذُ بِرَبِّ النَّاسِ* مَلِكِ النَّاسِ* إِلَهِ النَّاسِ* مِن شَرِّ الْوَسْوَاسِ الْخَنَّاسِ* الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ* مِنَ الْجِنَّةِ وَ النَّاسِ﴾ (ثلاثَ مرَّاتٍ).",
-            transliteration = "",
-            translationEn = "([Soorah al-Ikhlaas (112)]( 1 )   Say, He is Allah, [who is] One,( 2 )   Allah, the Eternal Refuge.( 3 )   He neither begets nor is born,( 4 )   Nor is there to Him any equivalent.)([Soorah al-Falaq (113)] ( 1 )   Say, I seek refuge in the Lord of daybreak( 2 )   From the evil of that which He created( 3 )   And from the evil of darkness when it settles( 4 )   And from the evil of the blowers in knots( 5 )   And from the evil of an envier when he envies. )([Soorah an-Naas (114)])( 1 )   Say, I seek refuge in the Lord of mankind,( 2 )   The Sovereign of mankind.( 3 )   The God of mankind,( 4 )   From the evil of the retreating whisperer -( 5 )   Who whispers [evil] into the breasts of mankind -( 6 )   From among the jinn and mankind.",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 3,
-            titleAr = "أذكار الصباح والمساء"
-        ),
-        AzkarItem(
             id = "hm_0_14_mor",
             category = AzkarCategory.MORNING,
-            arabicText = "((أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ رَبِّ الْعَالَمِينَ، اللَّهُـمَّ إِنِّي أَسْأَلُكَ خَيْرَ هَذَا الْيَوْمِ:فَتْحَهُ، وَنَصْرَهُ، وَنورَهُ، وَبَرَكَتَهُ، وَهُدَاهُ، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِيهِ وَشَرِّ مَا بَعْدَهُ)). [وإذا أمسى قال: أمسينا وأمسى الملك للَّه ربّ العالمين اللَّهم إني أسألك خير هذه الليلة: فتحها، ونصرها، ونورها، وبركتها، وهداها، وأعوذ بك من شر ما فيها، وشر ما بعدها.]",
-            transliteration = "",
-            translationEn = "(We have reached the morning and at this very time all sovereignty belongs to Allah, Lord of the worlds. O Allah, I ask You for the good of this day, its triumphs and its victories, its light and its blessings and its guidance, and I take refuge in You from the evil of this day and the evil that follows it.)[For the evening, the supplication is read as follows:](We have reached the evening and at this very time all sovereignty belongs to Allah, Lord of the worlds. O Allah, I ask You for the good of tonight, its triumphs and its victories, its light and its blessings and its guidance, and I take refuge in You from the evil of tonight and the evil that follows it.)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
+            arabicText = "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ رَبِّ الْعَالَمِينَ، اللَّهُمَّ إِنِّي أَسْأَلُكَ خَيْرَ هَٰذَا الْيَوْمِ: فَتْحَهُ، وَنَصْرَهُ، وَنُورَهُ، وَبَرَكَتَهُ، وَهُدَاهُ، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِيهِ وَشَرِّ مَا بَعْدَهُ.",
+            transliteration = "Asbahna wa asbahal-mulku lillahi Rabbil-'Alamin...",
+            translationEn = "We have reached the morning and all sovereignty belongs to Allah, Lord of the worlds. O Allah, I ask You for the good of this day: its triumphs, victories, light, blessings, and guidance, and I seek refuge in You from its evil and the evil after it.",
+            referenceEn = "Abu Dawud 5084 • Hisn al-Muslim",
+            referenceAr = "سنن أبي داود • حصن المسلم",
             repeatTarget = 1,
-            titleAr = "أذكار الصباح والمساء"
+            titleAr = "أصبحنا وأصبح الملك لله رب العالمين",
+            titleEn = "Sovereignty Belongs to Allah (Morning)"
         ),
         AzkarItem(
             id = "hm_0_14_eve",
             category = AzkarCategory.EVENING,
-            arabicText = "((أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ رَبِّ الْعَالَمِينَ، اللَّهُـمَّ إِنِّي أَسْأَلُكَ خَيْرَ هَذَا الْيَوْمِ:فَتْحَهُ، وَنَصْرَهُ، وَنورَهُ، وَبَرَكَتَهُ، وَهُدَاهُ، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِيهِ وَشَرِّ مَا بَعْدَهُ)). [وإذا أمسى قال: أمسينا وأمسى الملك للَّه ربّ العالمين اللَّهم إني أسألك خير هذه الليلة: فتحها، ونصرها، ونورها، وبركتها، وهداها، وأعوذ بك من شر ما فيها، وشر ما بعدها.]",
-            transliteration = "",
-            translationEn = "(We have reached the morning and at this very time all sovereignty belongs to Allah, Lord of the worlds. O Allah, I ask You for the good of this day, its triumphs and its victories, its light and its blessings and its guidance, and I take refuge in You from the evil of this day and the evil that follows it.)[For the evening, the supplication is read as follows:](We have reached the evening and at this very time all sovereignty belongs to Allah, Lord of the worlds. O Allah, I ask You for the good of tonight, its triumphs and its victories, its light and its blessings and its guidance, and I take refuge in You from the evil of tonight and the evil that follows it.)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
+            arabicText = "أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ رَبِّ الْعَالَمِينَ، اللَّهُمَّ إِنِّي أَسْأَلُكَ خَيْرَ هَٰذِهِ اللَّيْلَةِ: فَتْحَهَا، وَنَصْرَهَا، وَنُورَهَا، وَبَرَكَتَهَا، وَهُدَاهَا، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِيهَا وَشَرِّ مَا بَعْدَهَا.",
+            transliteration = "Amsayna wa amsal-mulku lillahi Rabbil-'Alamin...",
+            translationEn = "We have reached the evening and all sovereignty belongs to Allah, Lord of the worlds. O Allah, I ask You for the good of tonight: its triumphs, victories, light, blessings, and guidance, and I seek refuge in You from its evil and the evil after it.",
+            referenceEn = "Abu Dawud 5084 • Hisn al-Muslim",
+            referenceAr = "سنن أبي داود • حصن المسلم",
             repeatTarget = 1,
-            titleAr = "أذكار الصباح والمساء"
-        ),
-        AzkarItem(
-            id = "hm_0_16_mor",
-            category = AzkarCategory.MORNING,
-            arabicText = "((سُبْحَانَ اللَّهِ وَبِحَمْدِهِ)) (مائة مرَّةٍ).",
-            transliteration = "",
-            translationEn = "(How perfect Allah is and I praise Him.)(one hundred times)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 100,
-            titleAr = "أذكار الصباح والمساء"
-        ),
-        AzkarItem(
-            id = "hm_0_16_eve",
-            category = AzkarCategory.EVENING,
-            arabicText = "((سُبْحَانَ اللَّهِ وَبِحَمْدِهِ)) (مائة مرَّةٍ).",
-            transliteration = "",
-            translationEn = "(How perfect Allah is and I praise Him.)(one hundred times)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 100,
-            titleAr = "أذكار الصباح والمساء"
+            titleAr = "أمسينا وأمسى الملك لله رب العالمين",
+            titleEn = "Sovereignty Belongs to Allah (Evening)"
         ),
         AzkarItem(
             id = "hm_0_21_mor",
             category = AzkarCategory.MORNING,
-            arabicText = "((أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ)) (مِائَةَ مَرَّةٍ فِي الْيَوْمِ).",
-            transliteration = "",
-            translationEn = "‘I seek Allaah’s forgiveness and I turn to Him in repentance.’ [one hundred times a day]",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
+            arabicText = "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ",
+            transliteration = "Astaghfirullaha wa atubu ilayh",
+            translationEn = "I seek Allah's forgiveness and turn to Him in repentance (100 times daily).",
+            referenceEn = "Sahih al-Bukhari • Hisn al-Muslim",
+            referenceAr = "صحيح البخاري • حصن المسلم",
             repeatTarget = 100,
-            titleAr = "أذكار الصباح والمساء"
+            titleAr = "الاستغفار والتوبة",
+            titleEn = "Daily Repentance"
         ),
         AzkarItem(
             id = "hm_0_21_eve",
             category = AzkarCategory.EVENING,
-            arabicText = "((أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ)) (مِائَةَ مَرَّةٍ فِي الْيَوْمِ).",
-            transliteration = "",
-            translationEn = "‘I seek Allaah’s forgiveness and I turn to Him in repentance.’ [one hundred times a day]",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
+            arabicText = "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ",
+            transliteration = "Astaghfirullaha wa atubu ilayh",
+            translationEn = "I seek Allah's forgiveness and turn to Him in repentance (100 times daily).",
+            referenceEn = "Sahih al-Bukhari • Hisn al-Muslim",
+            referenceAr = "صحيح البخاري • حصن المسلم",
             repeatTarget = 100,
-            titleAr = "أذكار الصباح والمساء"
-        ),
-        AzkarItem(
-            id = "hm_0_23_mor",
-            category = AzkarCategory.MORNING,
-            arabicText = "((اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبَيِّنَا مُحَمَّدٍ)) (عشرَ مرَّاتٍ).",
-            transliteration = "",
-            translationEn = "‘O Allaah, send prayers and peace upon our Prophet Muhammad.’ [ten times]",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 10,
-            titleAr = "أذكار الصباح والمساء"
-        ),
-        AzkarItem(
-            id = "hm_0_23_eve",
-            category = AzkarCategory.EVENING,
-            arabicText = "((اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبَيِّنَا مُحَمَّدٍ)) (عشرَ مرَّاتٍ).",
-            transliteration = "",
-            translationEn = "‘O Allaah, send prayers and peace upon our Prophet Muhammad.’ [ten times]",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 10,
-            titleAr = "أذكار الصباح والمساء"
-        ),
-        AzkarItem(
-            id = "hm_1_0_sle",
-            category = AzkarCategory.SLEEP_AND_DAILY,
-            arabicText = "((يَجْمَعُ كَفَّيْهِ ثُمَّ يَنْفُثُ فِيهِمَا فَيَقْرَأُ فِيهِمَا:بسم الله الرحمن الرحيم ﴿قُلْ هُوَ اللَّهُ أَحَدٌ * اللَّهُ الصَّمَدُ* لَمْ يَلِدْ وَلَمْ يُولَدْ* وَلَمْ يَكُن لَّهُ كُفُواً أَحَدٌ﴾.  بسم الله الرحمن الرحيم ﴿قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ* مِن شَرِّ مَا خَلَقَ* وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ* وَمِن شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ* وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ﴾.  بسم الله الرحمن الرحيم ﴿قُلْ أَعُوذُ بِرَبِّ النَّاسِ* مَلِكِ النَّاسِ* إِلَهِ النَّاسِ* مِن شَرِّ الْوَسْوَاسِ الْخَنَّاسِ* الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ* مِنَ الْجِنَّةِ وَ النَّاسِ﴾ ثُمَّ يَمْسَحُ بِهِمَا مَا اسْتَطَاعَ مِنْ جَسَدِهِ يَبْدَأُ بِهِمَا عَلَى رَأْسِهِ وَوَجْهِهِ وَمَا أَقبَلَ مِنْ جَسَدِهِ)) (يفعلُ ذلك ثلاثَ مرَّاتٍ).",
-            transliteration = "",
-            translationEn = "(When retiring to his bed every night, the Prophet  would hold his palms together, spit (A form of spitting comprising mainly of air with little spittle) in them, recite the last three chapters (Al-Ikhlas, Al-Falaq, An-Nas) of the Quran and then wipe over his entire body as much as possible with his hands, beginning with his head and face and then all parts of the body, he would do this three times.)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 3,
-            titleAr = "أذكار النوم"
-        ),
-        AzkarItem(
-            id = "hm_1_1_sle",
-            category = AzkarCategory.SLEEP_AND_DAILY,
-            arabicText = "﴿اللَّهُ لاَ إِلَهَ إِلاَّ هُوَ الْحَيُّ الْقَيُّومُ لاَ تَأْخُذُهُ سِنَةٌ وَلاَ نَوْمٌ لَّهُ مَا فِي السَّمَوَاتِ وَمَا فِي الأَرْضِ مَن ذَا الَّذِي يَشْفَعُ عِنْـــــــــــدَهُ إِلاَّ بِإِذْنِهِ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ وَلاَ يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلاَّ بِمَا شَاء وَسِعَ كُرْسِيُّهُ السَّمَوَاتِ وَالأَرْضَ وَلاَ يَؤُودُهُ حِفْظُهُمَا وَهُوَ الْعَلِيُّ الْعَظِيمُ﴾.",
-            transliteration = "",
-            translationEn = "Allah - there is no deity except Him, the Ever-Living, the Sustainer of [all] existence. Neither drowsiness overtakes Him nor sleep. To Him belongs whatever is in the heavens and whatever is on the earth. Who is it that can intercede with Him except by His permission? He knows what is [presently] before them and what will be after them, and they encompass not a thing of His knowledge except for what He wills. His Kursi extends over the heavens and the earth, and their preservation tires Him not. And He is the Most High, the Most Great.",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "أذكار النوم"
-        ),
-        AzkarItem(
-            id = "hm_1_2_sle",
-            category = AzkarCategory.SLEEP_AND_DAILY,
-            arabicText = "﴿آمَنَ الرَّسُولُ بِمَا أُنزِلَ إِلَيْهِ مِن رَّبِّهِ وَالْمُؤْمِنُونَ كُلٌّ آمَنَ بِاللَّهِ وَمَلآئِكَتِهِ وَكُتُبِهِ وَرُسُلِهِ لاَ نُفَرِّقُ بَيْنَ أَحَدٍ مِّن رُّسُلِهِ وَقَالُواْ سَمِعْنَا وَأَطَعْنَا غُفْرَانَكَ رَبَّنَا وَإِلَيْكَ الْمَصِيرُ* لاَ يُكَلِّفُ اللَّهُ نَفْساً إِلاَّ وُسْعَهَا لَهَا مَا كَسَبَتْ وَعَلَيْهَا مَا اكْتَسَبَتْ رَبَّنَا لاَ تُؤَاخِذْنَا إِن نَّسِينَا أَوْ أَخْطَأْنَا رَبَّنَا وَلاَ تَحْمِلْ عَلَيْنَا إِصْراً كَمَا حَمَلْتَهُ عَلَى الَّذِينَ مِن قَبْلِنَا رَبَّنَا وَلاَ تُحَمِّلْنَا مَا لاَ طَاقَةَ لَنَا بِهِ وَاعْفُ عَنَّا وَاغْفِرْ لَنَا وَارْحَمْنَآ أَنتَ مَوْلاَنَا فَانصُرْنَا عَلَى الْقَوْمِ الْكَافِرِينَ﴾.",
-            transliteration = "",
-            translationEn = "( 285 )   The Messenger has believed in what was revealed to him from his Lord, and [so have] the believers. All of them have believed in Allah and His angels and His books and His messengers, [saying], We make no distinction between any of His messengers. And they say, We hear and we obey. [We seek] Your forgiveness, our Lord, and to You is the [final] destination.( 286 )   Allah does not charge a soul except [with that within] its capacity. It will have [the consequence of] what [good] it has gained, and it will bear [the consequence of] what [evil] it has earned. Our Lord, do not impose blame upon us if we have forgotten or erred. Our Lord, and lay not upon us a burden like that which You laid upon those before us. Our Lord, and burden us not with that which we have no ability to bear. And pardon us; and forgive us; and have mercy upon us. You are our protector, so give us victory over the disbelieving people.",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "أذكار النوم"
+            titleAr = "الاستغفار والتوبة",
+            titleEn = "Evening Repentance"
         ),
         AzkarItem(
             id = "hm_1_4_sle",
@@ -187,17 +70,7 @@ object AzkarExpansion {
             repeatTarget = 1,
             titleAr = "أذكار النوم"
         ),
-        AzkarItem(
-            id = "hm_1_7_sle",
-            category = AzkarCategory.SLEEP_AND_DAILY,
-            arabicText = "((سُبْحَانَ اللَّهِ (ثلاثاً وثلاثين) وَالْحَمْدُ لِلَّهِ (ثلاثاً وثلاثين) وَاللَّهُ أَكْبَرُ (أربعاً وثلاثينَ))).",
-            transliteration = "",
-            translationEn = "(How Perfect Allah is. (thirty-three times) All praise is for Allah.(thirty-three times) Allah is the greatest.(thirty-four times))",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "أذكار النوم"
-        ),
+
         AzkarItem(
             id = "hm_1_8_sle",
             category = AzkarCategory.SLEEP_AND_DAILY,
@@ -254,19 +127,8 @@ object AzkarExpansion {
             titleAr = "دعاء الخروج من الخلاء"
         ),
         AzkarItem(
-            id = "hm_6_1_sle",
-            category = AzkarCategory.SLEEP_AND_DAILY,
-            arabicText = "(اللَّهُمَّ اجْعَلْنِي مِنَ التَّوَّابِينَ وَاجْعَلْنِي مِنَ الْمُتَطَهِّرِينَ)",
-            transliteration = "",
-            translationEn = "(O Allah, make me of those who return to You often in repentance and make me of those who remain clean and pure.)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "الذكر بعد الفراغ من الوضوء"
-        ),
-        AzkarItem(
             id = "hm_6_2_sle",
-            category = AzkarCategory.SLEEP_AND_DAILY,
+            category = AzkarCategory.MOSQUE_AND_HOME,
             arabicText = "(سُبْحانَكَ اللَّهُمَّ وَبِحَمْدِكَ، أَشْهَدُ أَنْ لاَ إِلَهَ إِلاَّ أَنْتَ، أَسْتَغْفِرُكَ وَأَتوبُ إِلَيْكَ).",
             transliteration = "",
             translationEn = "(How perfect You are O Allah, and I praise You, I bear witness that none has the right to be worshipped except You, I seek Your forgiveness and turn in repentance to You.)",
@@ -274,28 +136,6 @@ object AzkarExpansion {
             referenceAr = "حصن المسلم",
             repeatTarget = 1,
             titleAr = "الذكر بعد الفراغ من الوضوء"
-        ),
-        AzkarItem(
-            id = "hm_7_1_mos",
-            category = AzkarCategory.MOSQUE_AND_HOME,
-            arabicText = "(اللَّهُمَّ إِنِّي أَعُوذُ بِكَ أَنْ أَضِلَّ، أَوْ أُضَلَّ، أَوْ أَزِلَّ، أَوْ أُزَلَّ، أَوْ أَظْلِمَ، أَوْ أُظْلَمَ، أَوْ أَجْهَلَ، أَوْ يُجْهَلَ عَلَيَّ).",
-            transliteration = "",
-            translationEn = "(O Allah, I take refuge with You lest I should stray or be led astray, or slip or be tripped, or oppress or be oppressed, or behave foolishly or be treated foolishly.)(slip: i.e. to commit a sin unintentionally)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "الذكر عند الخروج من المنزل"
-        ),
-        AzkarItem(
-            id = "hm_8_0_mos",
-            category = AzkarCategory.MOSQUE_AND_HOME,
-            arabicText = "(بِسْمِ اللَّهِ وَلَجْنَا، وَبِسْمِ اللَّهِ خَرَجْنَا، وَعَلَى اللَّهِ رَبِّنَا تَوَكَّلْنَا، ثُمَّ لِيُسَلِّمْ عَلَى أَهْلِهِ).",
-            transliteration = "",
-            translationEn = "(In the name of Allah we enter and in the name of Allah we leave, and upon our Lord we place our trust.)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "الذكر عند دخول المنزل"
         ),
         AzkarItem(
             id = "hm_9_0_mos",
@@ -307,28 +147,6 @@ object AzkarExpansion {
             referenceAr = "حصن المسلم",
             repeatTarget = 1,
             titleAr = "دعاء الذهاب إلى المسجد"
-        ),
-        AzkarItem(
-            id = "hm_10_0_mos",
-            category = AzkarCategory.MOSQUE_AND_HOME,
-            arabicText = "(يَبْدَأُ بِرِجْلِهِ الْيُمْنَى) ، وَيَقُولُ: ((أَعُوذُ بِاللَّهِ العَظِيمِ، وَبِوَجْهِهِ الْكَرِيمِ، وَسُلْطَانِهِ الْقَدِيمِ، مِنَ الشَّيْطَانِ الرَّجِيمِ))  [بِسْمِ اللَّهِ، وَالصَّلَاةُ] [وَالسَّلَامُ عَلَى رَسُولِ اللَّهِ]  ((اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ)).",
-            transliteration = "",
-            translationEn = "(I take refuge with Allah, The Supreme and with His Noble Face, and His eternal authority from the accursed devil. In the name of Allah, and prayers and peace be upon the Messenger of Allah.  O Allah, open the gates of Your mercy for me.)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "دعاء دخول المسجد"
-        ),
-        AzkarItem(
-            id = "hm_11_0_mos",
-            category = AzkarCategory.MOSQUE_AND_HOME,
-            arabicText = "((يَبْدَأُ بِرِجْلِهِ الْيُسْرَى))  وَيَقُولُ: ((بِسْمِ اللَّهِ وَالصّلَاةُ وَالسَّلَامُ عَلَى رَسُولِ اللَّهِ، اللَّهُمَّ إِنِّي أَسْأَلُكَ مِنْ فَضْلِك، اللَّهُمَّ اعْصِمْنِي مِنَ الشَّيْطَانِ الرَّجِيمِ)).",
-            transliteration = "",
-            translationEn = "(In the name of Allah, and prayers and peace be upon the Messenger of Allah.  O Allah, I ask You from Your favour.  O Allah, guard me from the accursed devil.)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "دعاء الخروج من المسجد"
         ),
         AzkarItem(
             id = "hm_12_0_mos",
@@ -363,17 +181,7 @@ object AzkarExpansion {
             repeatTarget = 1,
             titleAr = "أذكار الآذان"
         ),
-        AzkarItem(
-            id = "hm_12_3_mos",
-            category = AzkarCategory.MOSQUE_AND_HOME,
-            arabicText = "يَقُولُ: ((اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ، وَالصَّلاَةِ الْقَائِمَةِ، آتِ مُحَمَّداً الْوَسِيلَةَ وَالْفَضِيلَةَ، وَابْعَثْهُ مَقَامَاً مَحمُوداً الَّذِي وَعَدْتَهُ، [إِنَّكَ لَا تُخْلِفُ الْمِيعَادَ])).",
-            transliteration = "",
-            translationEn = "‘O Allah, Owner of this perfect call and Owner of this prayer to be performed, bestow upon Muhammad al-waseelah and al-fadeelah and send him upon a praised platform which You have promised him.  Verily, You never fail in Your promise.’al-waseelah: A station in paradise.al-fadeelah: A rank above the rest of creation.praised platform: One in which all of creation will praise him on, in order to bring about the account quickly and be relieved from the lengthy standing or the role of intercession.",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "أذكار الآذان"
-        ),
+
         AzkarItem(
             id = "hm_12_4_mos",
             category = AzkarCategory.MOSQUE_AND_HOME,
@@ -515,7 +323,8 @@ object AzkarExpansion {
             referenceEn = "Hisn al-Muslim",
             referenceAr = "حصن المسلم",
             repeatTarget = 1,
-            titleAr = "دعاء الركوع"
+            titleAr = "دعاء الركوع والسجود",
+            titleEn = "In Ruku & Sujood"
         ),
         AzkarItem(
             id = "hm_18_2_gen",
@@ -526,7 +335,8 @@ object AzkarExpansion {
             referenceEn = "Hisn al-Muslim",
             referenceAr = "حصن المسلم",
             repeatTarget = 1,
-            titleAr = "دعاء الركوع"
+            titleAr = "دعاء الركوع والسجود",
+            titleEn = "In Ruku & Sujood"
         ),
         AzkarItem(
             id = "hm_18_3_gen",
@@ -548,7 +358,8 @@ object AzkarExpansion {
             referenceEn = "Hisn al-Muslim",
             referenceAr = "حصن المسلم",
             repeatTarget = 1,
-            titleAr = "دعاء الركوع"
+            titleAr = "دعاء الركوع والسجود",
+            titleEn = "In Ruku & Sujood"
         ),
         AzkarItem(
             id = "hm_19_0_gen",
@@ -595,44 +406,11 @@ object AzkarExpansion {
             titleAr = "دعاء السجود"
         ),
         AzkarItem(
-            id = "hm_20_1_gen",
-            category = AzkarCategory.GENERAL,
-            arabicText = "((سُبْحَانَكَ اللَّهُمَّ رَبَّنَا وَبِحَمْدِكَ، اللَّهُمَّ اغْفِرْ لِي)).",
-            transliteration = "",
-            translationEn = "(How perfect You are O Allah, our Lord, and I praise You. O Allah, forgive me.)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "دعاء السجود"
-        ),
-        AzkarItem(
-            id = "hm_20_2_gen",
-            category = AzkarCategory.GENERAL,
-            arabicText = "((سُبوحٌ، قُدُّوسٌ، رَبُّ الْمَلَائِكَةِ وَالرُّوحِ)).",
-            transliteration = "",
-            translationEn = "(Perfect and Holy (He is), Lord of the angles and the Rooh (i.e. Jibra-eel).)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "دعاء السجود"
-        ),
-        AzkarItem(
             id = "hm_20_3_gen",
             category = AzkarCategory.GENERAL,
             arabicText = "((اللَّهُمَّ لَكَ سَجَدْتُ وَبِكَ آمَنْتُ، وَلَكَ أَسْلَمْتُ، سَجَدَ وَجْهِيَ لِلَّذِي خَلَقَهُ، وَصَوَّرَهُ، وَشَقَّ سَمْعَهُ وَبَصَرَهُ، تَبَارَكَ اللَّهُ أَحْسنُ الْخَالِقينَ)).",
             transliteration = "",
             translationEn = "(O Allah, unto You I have prostrated and in You I have believed, and unto You I have submitted. My face has prostrated before He Who created it and fashioned it, and brought forth its faculties of hearing and seeing. Blessed is Allah, the Best of creators.)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "دعاء السجود"
-        ),
-        AzkarItem(
-            id = "hm_20_4_gen",
-            category = AzkarCategory.GENERAL,
-            arabicText = "((سُبْحَانَ ذِي الْجَبَرُوتِ، وَالْمَلَكُوتِ، وَالْكِبْرِيَاءِ، وَالْعَظَمَةِ)).",
-            transliteration = "",
-            translationEn = "(How perfect He is, The Possessor of total power, sovereignty, magnificence and grandeur.)",
             referenceEn = "Hisn al-Muslim",
             referenceAr = "حصن المسلم",
             repeatTarget = 1,
@@ -658,7 +436,8 @@ object AzkarExpansion {
             referenceEn = "Hisn al-Muslim",
             referenceAr = "حصن المسلم",
             repeatTarget = 1,
-            titleAr = "دعاء السجود"
+            titleAr = "دعاء السجود وقنوت الوتر",
+            titleEn = "In Sujood & Qunut al-Witr"
         ),
         AzkarItem(
             id = "hm_21_0_gen",
@@ -836,50 +615,7 @@ object AzkarExpansion {
             repeatTarget = 1,
             titleAr = "الدعاء بعد التشهد الأخير قبل السلام"
         ),
-        AzkarItem(
-            id = "hm_26_0_aft",
-            category = AzkarCategory.AFTER_PRAYER,
-            arabicText = "((أَسْتَغْفِرُ اللَّهَ (ثَلاَثَاً) اللَّهُمَّ أَنْتَ السَّلاَمُ، وَمِنْكَ السَّلاَمُ، تَبَارَكْتَ يَا ذَا الْجَلاَلِ وَالْإِكْرَامِ)).",
-            transliteration = "",
-            translationEn = "(I ask Allah for forgiveness.(three times) (O Allah, You are As-Salam and from You is all peace, blessed are You, O Possessor of majesty and honour.) (AS-Salam: The One Who is free from all defects and deficiencies.))",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "الأذكار بعد السلام من الصلاة"
-        ),
-        AzkarItem(
-            id = "hm_26_3_aft",
-            category = AzkarCategory.AFTER_PRAYER,
-            arabicText = "((سُبْحَانَ اللَّهِ، وَالْحَمْدُ لِلَّهِ، وَاللَّهُ أَكْبَرُ (ثلاثاً وثلاثين) لاَ إِلَهَ إِلاَّ اللَّهُ وَحْدَهُ لاَ شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ)).",
-            transliteration = "",
-            translationEn = "(How perfect Allah is, all praise is for Allah, and Allah is the greatest.(thirty-three times) (None has the right to be worshipped except Allah, alone, without partner, to Him belongs all sovereignty and praise and He is over all things omnipotent.))",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 33,
-            titleAr = "الأذكار بعد السلام من الصلاة"
-        ),
-        AzkarItem(
-            id = "hm_26_4_aft",
-            category = AzkarCategory.AFTER_PRAYER,
-            arabicText = "بسم الله الرحمن الرحيم ﴿قُلْ هُوَ اللَّهُ أَحَدٌ* اللَّهُ الصَّمَدُ* لَمْ يَلِدْ وَلَمْ يُولَدْ* وَلَمْ يَكُن لَّهُ كُفُواً أَحَدٌ﴾، بسم الله الرحمن الرحيم ﴿قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ* مِن شَرِّ مَا خَلَقَ* وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ* وَمِن شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ* وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ﴾،بسم الله الرحمن الرحيم ﴿قُلْ أَعُوذُ بِرَبِّ النَّاسِ* مَلِكِ النَّاسِ* إِلَهِ النَّاسِ* مِن شَرِّ الْوَسْوَاسِ الْخَنَّاسِ* الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ* مِنَ الْجِنَّةِ وَ النَّاسِ﴾ بَعْدَ كُلِّ صَلاَةٍ.",
-            transliteration = "",
-            translationEn = "The following three Soorahs should be recited once after Zuhr, 'Asr and 'Ishaa prayers and thrice after the Fajr and Maghrib prayers.[Soorah al-Ikhlaas (112)] [Soorah al-Falaq (113)] [Soorah an-Naas (114)]",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "الأذكار بعد السلام من الصلاة"
-        ),
-        AzkarItem(
-            id = "hm_26_5_aft",
-            category = AzkarCategory.AFTER_PRAYER,
-            arabicText = "﴿اللَّهُ لاَ إِلَهَ إِلاَّ هُوَ الْحَيُّ الْقَيُّومُ لاَ تَأْخُذُهُ سِنَةٌ وَلاَ نَوْمٌ لَّهُ مَا فِي السَّمَوَاتِ وَمَا فِي الأَرْضِ مَن ذَا الَّذِي يَشْفَعُ عِنْدَهُ إِلاَّ بِإِذْنِهِ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ وَلاَ يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلاَّ بِمَا شَاءَ وَسِعَ كُرْسِيُّهُ السَّمَوَاتِ وَالأَرْضَ وَلاَ يَؤُودُهُ حِفْظُهُمَا وَهُوَ الْعَلِيُّ الْعَظِيمُ﴾ عَقِبَ كلِّ صَلاَةٍ.",
-            transliteration = "",
-            translationEn = "It is also from the Sunnah to recite Aayat ul-Kursee after each prayer:[Soorah al-Baqarah, Aayah 255]",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "الأذكار بعد السلام من الصلاة"
-        ),
+
         AzkarItem(
             id = "hm_27_0_gen",
             category = AzkarCategory.GENERAL,
@@ -935,17 +671,7 @@ object AzkarExpansion {
             repeatTarget = 1,
             titleAr = "دعاء قنوت الوتر"
         ),
-        AzkarItem(
-            id = "hm_31_1_gen",
-            category = AzkarCategory.GENERAL,
-            arabicText = "((اللَّهُمَّ إِنِّي أَعُوذُ بِرِضَاكَ مِنْ سَخَطِكَ، وَبِمُعَافَاتِكَ مِنْ عُقُوبَتِكَ، وَأَعُــــوذُ بِكَ مِنْكَ، لاَ أُحْصِي ثَنَاءً عَلَيْكَ، أَنْتَ كَمَا أَثْنَيْتَ عَلَى نَفْسِكَ)).",
-            transliteration = "",
-            translationEn = "(O Allah, I take refuge within Your pleasure from Your displeasure and within Your pardon from Your punishment, and I take refuge in You from You. I cannot enumerate Your praise. You are as You have praised Yourself.)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "دعاء قنوت الوتر"
-        ),
+
         AzkarItem(
             id = "hm_31_2_gen",
             category = AzkarCategory.GENERAL,
@@ -1760,17 +1486,7 @@ object AzkarExpansion {
             repeatTarget = 1,
             titleAr = "كفارة اﻟﻤﺠلس"
         ),
-        AzkarItem(
-            id = "hm_85_0_gen",
-            category = AzkarCategory.GENERAL,
-            arabicText = "((جَزَاكَ اللَّهُ خَيْراً)).",
-            transliteration = "",
-            translationEn = "(If someone does you a favour and you say: (May Allah reward you with goodness.) then you have indeed excelled in praising him.)",
-            referenceEn = "Hisn al-Muslim",
-            referenceAr = "حصن المسلم",
-            repeatTarget = 1,
-            titleAr = "الدعاء لمن قال غفر الله لك"
-        ),
+
         AzkarItem(
             id = "hm_86_0_gen",
             category = AzkarCategory.GENERAL,

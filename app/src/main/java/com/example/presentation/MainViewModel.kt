@@ -11,6 +11,8 @@ import com.example.data.cities.CityOption
 import com.example.data.local.WeatherCacheEntity
 import com.example.data.preferences.AdhanSoundStyle
 import com.example.data.preferences.UserPreferences
+import com.example.data.preferences.defaultSystemLanguage
+import com.example.data.preferences.resolveContextLocale
 import com.example.domain.calendar.HijriCalendarEngine
 import com.example.domain.calendar.HijriDate
 import com.example.domain.calendar.UpcomingOccasion
@@ -72,6 +74,31 @@ class MainViewModel(
     private val isDetectingGps = MutableStateFlow(false)
     private val gpsMessage = MutableStateFlow<String?>(null)
 
+    private data class DayCalculationKey(
+        val date: LocalDate,
+        val zoneId: ZoneId,
+        val params: PrayerTimeCalculator.Params,
+        val hijriOffsetDays: Int,
+        val latitude: Double,
+        val longitude: Double
+    )
+
+    private data class DayCalculationResult(
+        val key: DayCalculationKey,
+        val todayTimes: DailyPrayerTimes,
+        val tomorrowTimes: DailyPrayerTimes,
+        val yesterdayTimes: DailyPrayerTimes,
+        val hijri: HijriDate,
+        val isJumuah: Boolean,
+        val daysRamadan: Long,
+        val occasions: List<UpcomingOccasion>,
+        val qiblaBearing: Double,
+        val distanceKm: Double
+    )
+
+    @Volatile
+    private var cachedDayCalculation: DayCalculationResult? = null
+
     private val tickerFlow = flow {
         while (true) {
             emit(System.currentTimeMillis())
@@ -81,12 +108,21 @@ class MainViewModel(
 
     private val prefsFlow = container.preferencesDataStore.preferencesFlow
 
-    private val compassFlow = prefsFlow
+    /**
+     * Compass sensor stream is collected ONLY by screens that actually display live compass data
+     * (Qibla & Settings sensor diagnostics) so magnetometer/accelerometer hardware stays off elsewhere.
+     */
+    val compassState: StateFlow<CompassSensorState> = prefsFlow
         .map { it.latitude to it.longitude }
         .distinctUntilChanged()
         .flatMapLatest { (lat, lon) ->
             container.qiblaSensorManager.observeCompass(lat, lon)
         }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(2000L),
+            initialValue = CompassSensorState()
+        )
 
     private val completedTodayFlow = prefsFlow
         .map { runCatching { ZoneId.of(it.timezoneId) }.getOrElse { ZoneId.systemDefault() } }
@@ -95,12 +131,15 @@ class MainViewModel(
             container.prayerTrackerRepository.observeCompletedForDate(LocalDate.now(zoneId))
         }
 
+    private val initialPrefs: UserPreferences = UserPreferences(
+        language = defaultSystemLanguage(resolveContextLocale(app))
+    )
+
     private val initialState: MainUiState = buildUiState(
-        prefs = UserPreferences(),
+        prefs = initialPrefs,
         completedToday = emptySet(),
         streakDays = 0,
         weather = null,
-        compass = CompassSensorState(),
         isAdhanPlaying = false,
         detectingGps = false,
         gpsMsg = null
@@ -112,7 +151,6 @@ class MainViewModel(
         completedTodayFlow,
         container.prayerTrackerRepository.observeStreakDays(),
         container.weatherRepository.observeWeather(),
-        compassFlow,
         container.adhanAudioManager.isPlaying,
         isDetectingGps,
         gpsMessage
@@ -121,17 +159,15 @@ class MainViewModel(
         val completed = values[2] as Set<PrayerType>
         val streak = values[3] as Int
         val weather = values[4] as WeatherCacheEntity?
-        val compass = values[5] as CompassSensorState
-        val adhanPlaying = values[6] as Boolean
-        val detecting = values[7] as Boolean
-        val gpsMsg = values[8] as String?
+        val adhanPlaying = values[5] as Boolean
+        val detecting = values[6] as Boolean
+        val gpsMsg = values[7] as String?
 
         buildUiState(
             prefs = prefs,
             completedToday = completed,
             streakDays = streak,
             weather = weather,
-            compass = compass,
             isAdhanPlaying = adhanPlaying,
             detectingGps = detecting,
             gpsMsg = gpsMsg
@@ -143,29 +179,80 @@ class MainViewModel(
     )
 
     init {
-        // Reschedule alarms, update Glance widget, and refresh weather whenever key prefs change
+        // Reschedule prayer alarms only when schedule/notification preferences actually change
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            prefsFlow.collect { prefs ->
-                runCatching { PrayerAlarmScheduler.scheduleUpcomingPrayers(app, prefs) }
-                runCatching { PrayerGlanceWidget.updateAllWidgets(app) }
-                runCatching { container.weatherRepository.refreshWeatherIfNeeded(prefs.latitude, prefs.longitude) }
-            }
+            prefsFlow
+                .distinctUntilChanged { old, new ->
+                    old.latitude == new.latitude &&
+                        old.longitude == new.longitude &&
+                        old.timezoneId == new.timezoneId &&
+                        old.calculationMethod == new.calculationMethod &&
+                        old.asrMethod == new.asrMethod &&
+                        old.highLatitudeRule == new.highLatitudeRule &&
+                        old.offsets == new.offsets &&
+                        old.hijriOffsetDays == new.hijriOffsetDays &&
+                        old.notifyFajr == new.notifyFajr &&
+                        old.notifyDhuhr == new.notifyDhuhr &&
+                        old.notifyAsr == new.notifyAsr &&
+                        old.notifyMaghrib == new.notifyMaghrib &&
+                        old.notifyIsha == new.notifyIsha &&
+                        old.adhanStyle == new.adhanStyle &&
+                        old.vibrationEnabled == new.vibrationEnabled &&
+                        old.reminderMinutesBefore == new.reminderMinutesBefore &&
+                        old.language == new.language &&
+                        old.use24Hour == new.use24Hour &&
+                        old.cityName == new.cityName
+                }
+                .collect { prefs ->
+                    runCatching { PrayerAlarmScheduler.scheduleUpcomingPrayers(app, prefs) }
+                }
+        }
+
+        // Refresh Glance widgets only when visual/calendar/prayer widget preferences change
+        // (never triggered by Quran page turns, Tasbeeh counts, or reader settings)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            prefsFlow
+                .distinctUntilChanged { old, new ->
+                    old.themeMode == new.themeMode &&
+                        old.dynamicColor == new.dynamicColor &&
+                        old.amoledDark == new.amoledDark &&
+                        old.palette == new.palette &&
+                        old.language == new.language &&
+                        old.use24Hour == new.use24Hour &&
+                        old.hijriOffsetDays == new.hijriOffsetDays &&
+                        old.latitude == new.latitude &&
+                        old.longitude == new.longitude &&
+                        old.cityName == new.cityName &&
+                        old.timezoneId == new.timezoneId &&
+                        old.calculationMethod == new.calculationMethod &&
+                        old.asrMethod == new.asrMethod &&
+                        old.highLatitudeRule == new.highLatitudeRule &&
+                        old.offsets == new.offsets &&
+                        old.quranWidgetVerseIndex == new.quranWidgetVerseIndex &&
+                        old.monthWidgetShowBottomDate == new.monthWidgetShowBottomDate &&
+                        old.weekdayWidgetShowBottomDate == new.weekdayWidgetShowBottomDate
+                }
+                .collect {
+                    runCatching { PrayerGlanceWidget.updateAllWidgets(app) }
+                }
+        }
+
+        // Refresh weather only when coordinates actually change
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            prefsFlow
+                .map { it.latitude to it.longitude }
+                .distinctUntilChanged()
+                .collect { (lat, lon) ->
+                    runCatching { container.weatherRepository.refreshWeatherIfNeeded(lat, lon) }
+                }
         }
     }
 
-    private fun buildUiState(
-        prefs: UserPreferences,
-        completedToday: Set<PrayerType>,
-        streakDays: Int,
-        weather: WeatherCacheEntity?,
-        compass: CompassSensorState,
-        isAdhanPlaying: Boolean,
-        detectingGps: Boolean,
-        gpsMsg: String?
-    ): MainUiState {
-        val zoneId = runCatching { ZoneId.of(prefs.timezoneId) }.getOrElse { ZoneId.systemDefault() }
-        val now = ZonedDateTime.now(zoneId)
-        val today = now.toLocalDate()
+    private fun resolveDayCalculation(
+        today: LocalDate,
+        zoneId: ZoneId,
+        prefs: UserPreferences
+    ): DayCalculationResult {
         val params = PrayerTimeCalculator.Params(
             latitude = prefs.latitude,
             longitude = prefs.longitude,
@@ -175,34 +262,74 @@ class MainViewModel(
             offsets = prefs.offsets,
             hijriAdjustmentDays = prefs.hijriOffsetDays
         )
+        val key = DayCalculationKey(
+            date = today,
+            zoneId = zoneId,
+            params = params,
+            hijriOffsetDays = prefs.hijriOffsetDays,
+            latitude = prefs.latitude,
+            longitude = prefs.longitude
+        )
+        cachedDayCalculation?.let { cached ->
+            if (cached.key == key) return cached
+        }
         val todayTimes = PrayerTimeCalculator.calculate(today, zoneId, params)
         val tomorrowTimes = PrayerTimeCalculator.calculate(today.plusDays(1), zoneId, params)
         val yesterdayTimes = PrayerTimeCalculator.calculate(today.minusDays(1), zoneId, params)
-        val next = PrayerTimeCalculator.resolveNextPrayer(now, todayTimes, tomorrowTimes, yesterdayTimes)
-
         val hijri = HijriCalendarEngine.fromGregorian(today, prefs.hijriOffsetDays)
         val isJumuah = HijriCalendarEngine.isJumuah(today)
         val daysRamadan = HijriCalendarEngine.daysUntilRamadan(today, prefs.hijriOffsetDays)
         val occasions = HijriCalendarEngine.upcomingOccasions(today, prefs.hijriOffsetDays)
-
         val qiblaBearing = QiblaCalculator.calculateQiblaBearing(prefs.latitude, prefs.longitude)
         val distanceKm = QiblaCalculator.distanceToKaabaKm(prefs.latitude, prefs.longitude)
+        return DayCalculationResult(
+            key = key,
+            todayTimes = todayTimes,
+            tomorrowTimes = tomorrowTimes,
+            yesterdayTimes = yesterdayTimes,
+            hijri = hijri,
+            isJumuah = isJumuah,
+            daysRamadan = daysRamadan,
+            occasions = occasions,
+            qiblaBearing = qiblaBearing,
+            distanceKm = distanceKm
+        ).also { cachedDayCalculation = it }
+    }
+
+    private fun buildUiState(
+        prefs: UserPreferences,
+        completedToday: Set<PrayerType>,
+        streakDays: Int,
+        weather: WeatherCacheEntity?,
+        isAdhanPlaying: Boolean,
+        detectingGps: Boolean,
+        gpsMsg: String?
+    ): MainUiState {
+        val zoneId = runCatching { ZoneId.of(prefs.timezoneId) }.getOrElse { ZoneId.systemDefault() }
+        val now = ZonedDateTime.now(zoneId)
+        val today = now.toLocalDate()
+        val dayCalc = resolveDayCalculation(today, zoneId, prefs)
+        val next = PrayerTimeCalculator.resolveNextPrayer(
+            now,
+            dayCalc.todayTimes,
+            dayCalc.tomorrowTimes,
+            dayCalc.yesterdayTimes
+        )
 
         return MainUiState(
             prefs = prefs,
             now = now,
-            dailyPrayerTimes = todayTimes,
+            dailyPrayerTimes = dayCalc.todayTimes,
             nextPrayerInfo = next,
-            hijriDate = hijri,
-            isJumuah = isJumuah,
-            daysUntilRamadan = daysRamadan,
-            upcomingOccasions = occasions,
+            hijriDate = dayCalc.hijri,
+            isJumuah = dayCalc.isJumuah,
+            daysUntilRamadan = dayCalc.daysRamadan,
+            upcomingOccasions = dayCalc.occasions,
             completedPrayersToday = completedToday,
             streakDays = streakDays,
             weather = weather,
-            compassState = compass,
-            qiblaBearing = qiblaBearing,
-            distanceToKaabaKm = distanceKm,
+            qiblaBearing = dayCalc.qiblaBearing,
+            distanceToKaabaKm = dayCalc.distanceKm,
             isAdhanPlaying = isAdhanPlaying,
             isDetectingGps = detectingGps,
             gpsMessage = gpsMsg
@@ -395,6 +522,38 @@ class MainViewModel(
     fun setWeekdayWidgetShowBottomDate(show: Boolean) = viewModelScope.launch {
         container.preferencesDataStore.updateWeekdayWidgetShowBottomDate(show)
         runCatching { com.example.widgets.WidgetUpdater.updateAll(app) }
+    }
+
+    fun setTasbihWidgetDhikr(index: Int) = viewModelScope.launch {
+        container.preferencesDataStore.updateTasbihWidgetDhikr(index, resetCount = true)
+        runCatching { com.example.widgets.TasbihWidget.updateAllInstances(app) }
+    }
+
+    fun setTasbihWidgetGoal(goal: Int) = viewModelScope.launch {
+        container.preferencesDataStore.updateTasbihWidgetGoal(goal)
+        runCatching { com.example.widgets.TasbihWidget.updateAllInstances(app) }
+    }
+
+    fun incrementTasbihWidget() = viewModelScope.launch {
+        container.preferencesDataStore.incrementTasbihWidgetCount()
+        runCatching { com.example.widgets.TasbihWidget.updateAllInstances(app) }
+    }
+
+    fun resetTasbihWidget() = viewModelScope.launch {
+        container.preferencesDataStore.resetTasbihWidgetCount()
+        runCatching { com.example.widgets.TasbihWidget.updateAllInstances(app) }
+    }
+
+    fun cycleAdhkarWidget() = viewModelScope.launch {
+        val total = com.example.widgets.AdhkarCardWidget.itemsForCurrentPeriod().size
+        container.preferencesDataStore.cycleAdhkarWidgetIndex(total)
+        runCatching { com.example.widgets.AdhkarCardWidget.updateAllInstances(app) }
+    }
+
+    fun cycleHadithWidget() = viewModelScope.launch {
+        val total = com.example.data.azkar.AzkarRepository.dailyHadiths.size
+        container.preferencesDataStore.cycleHadithWidgetIndex(total)
+        runCatching { com.example.widgets.HadithCardWidget.updateAllInstances(app) }
     }
 
     fun cycleQuranWidgetVerse() = viewModelScope.launch {

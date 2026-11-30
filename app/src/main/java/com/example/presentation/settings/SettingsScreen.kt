@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Widgets
@@ -49,7 +51,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -84,6 +88,7 @@ import com.example.domain.prayer.PrayerType
 import com.example.notifications.PrayerAlarmScheduler
 import com.example.presentation.MainUiState
 import com.example.presentation.MainViewModel
+import com.example.sensors.CompassSensorState
 import com.example.ui.theme.AppColorPalette
 import com.example.ui.theme.NotoSansArabicFamily
 import com.example.ui.theme.RobotoMonoFamily
@@ -95,6 +100,7 @@ fun SettingsScreen(
     viewModel: MainViewModel,
     onOpenCityPicker: () -> Unit,
     onOpenWidgets: () -> Unit = {},
+    compassState: CompassSensorState = uiState.compassState,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalStrings.current
@@ -303,7 +309,7 @@ fun SettingsScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                     SettingsActionRow(
                         title = strings.calculationMethodLabel,
-                        subtitle = if (isArabic) prefs.calculationMethod.displayNameAr else prefs.calculationMethod.displayNameEn,
+                        subtitle = "${if (isArabic) prefs.calculationMethod.displayNameAr else prefs.calculationMethod.displayNameEn}\n${prefs.calculationMethod.summaryParameters(isArabic)}",
                         onClick = { showMethodDialog = true },
                         testTag = "settings_method_row"
                     )
@@ -462,9 +468,9 @@ fun SettingsScreen(
             item {
                 SettingsSectionCard(title = strings.qiblaSection, icon = Icons.Filled.Explore) {
                     val status = when {
-                        !uiState.compassState.sensorAvailable -> strings.sensorUnavailable
-                        uiState.compassState.usingRotationVector -> "Rotation Vector Active (${uiState.compassState.accuracy})"
-                        else -> "Accelerometer + Magnetometer (${uiState.compassState.accuracy})"
+                        !compassState.sensorAvailable -> strings.sensorUnavailable
+                        compassState.usingRotationVector -> "Rotation Vector Active (${compassState.accuracy})"
+                        else -> "Accelerometer + Magnetometer (${compassState.accuracy})"
                     }
                     SettingsActionRow(
                         title = strings.sensorDiagnosticsLabel,
@@ -537,11 +543,10 @@ fun SettingsScreen(
     }
 
     if (showMethodDialog) {
-        OptionPickerDialog(
+        CalculationMethodPickerDialog(
             title = strings.calculationMethodLabel,
-            options = CalculationMethod.entries,
             selected = prefs.calculationMethod,
-            label = { if (isArabic) it.displayNameAr else it.displayNameEn },
+            isArabic = isArabic,
             onSelect = {
                 viewModel.setCalculationMethod(it)
                 showMethodDialog = false
@@ -751,6 +756,137 @@ private fun SettingsSwitchRow(
 }
 
 @Composable
+private fun CalculationMethodPickerDialog(
+    title: String,
+    selected: CalculationMethod,
+    isArabic: Boolean,
+    onSelect: (CalculationMethod) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(query, isArabic) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) {
+            CalculationMethod.entries
+        } else {
+            CalculationMethod.entries.filter { method ->
+                method.displayNameAr.lowercase().contains(q) ||
+                    method.displayNameEn.lowercase().contains(q) ||
+                    method.name.lowercase().contains(q) ||
+                    method.summaryParameters(isArabic).lowercase().contains(q)
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = {
+                        Text(
+                            text = if (isArabic) "ابحث عن طريقة الحساب أو الدولة..." else "Search method or country...",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = if (isArabic) "بحث" else "Search"
+                        )
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = if (isArabic) "مسح البحث" else "Clear search"
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("calc_method_search_input")
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (filtered.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isArabic) "لا توجد نتائج مطابقة" else "No matching calculation methods",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(360.dp)
+                            .testTag("calc_method_list")
+                    ) {
+                        items(filtered, key = { it.name }) { method ->
+                            val isSelected = method == selected
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelect(method) }
+                                    .testTag("calc_method_option_${method.name}")
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = isSelected,
+                                    onClick = { onSelect(method) }
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isArabic) method.displayNameAr else method.displayNameEn,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                    Text(
+                                        text = method.summaryParameters(isArabic),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isArabic) "إغلاق" else "Close")
+            }
+        }
+    )
+}
+
+@Composable
 private fun <T> OptionPickerDialog(
     title: String,
     options: List<T>,
@@ -759,6 +895,7 @@ private fun <T> OptionPickerDialog(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val isArabic = LocalStrings.current.language == AppLanguage.ARABIC
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -780,7 +917,7 @@ private fun <T> OptionPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss) { Text(if (isArabic) "إغلاق" else "Close") }
         }
     )
 }

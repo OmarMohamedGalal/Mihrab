@@ -50,7 +50,7 @@ data class QuranAudioState(
     val currentPlayCount: Int = 0,
     val downloadedKeys: Set<String> = emptySet(),
     val activeDownloads: Map<String, Float> = emptyMap(),
-    val favoriteSurahs: Set<Int> = setOf(1, 2, 18, 36, 55, 56, 67),
+    val favoriteSurahs: Set<Int> = emptySet(),
     val errorMessage: String? = null
 ) {
     fun isSurahDownloaded(reciterId: String, surahNumber: Int): Boolean =
@@ -71,7 +71,8 @@ class QuranAudioManager(
     private var isPrepared: Boolean = false
     private var pauseRequestedWhileBuffering: Boolean = false
 
-    private val _state = MutableStateFlow(QuranAudioState())
+    private val audioPrefs = context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(QuranAudioState(favoriteSurahs = loadFavoriteSurahs()))
     val state: StateFlow<QuranAudioState> = _state.asStateFlow()
 
     private var activePlaylist: List<Pair<Int, Int>> = emptyList() // (ayahNumber, globalNumber)
@@ -79,6 +80,19 @@ class QuranAudioManager(
 
     init {
         refreshDownloadedFiles()
+    }
+
+    private fun loadFavoriteSurahs(): Set<Int> {
+        val raw = audioPrefs?.getStringSet(KEY_FAVORITE_SURAHS, emptySet()).orEmpty()
+        return raw.mapNotNull { it.toIntOrNull() }
+            .filter { it in 1..114 }
+            .toSet()
+    }
+
+    private fun persistFavoriteSurahs(surahs: Set<Int>) {
+        audioPrefs?.edit()
+            ?.putStringSet(KEY_FAVORITE_SURAHS, surahs.map { it.toString() }.toSet())
+            ?.apply()
     }
 
     private fun audioRootDir(): File? {
@@ -111,13 +125,24 @@ class QuranAudioManager(
     }
 
     fun toggleFavoriteSurah(surahNumber: Int) {
+        if (surahNumber !in 1..114) return
+        var persisted: Set<Int> = emptySet()
         _state.update { current ->
-            val updated = current.favoriteSurahs.toMutableSet()
-            if (!updated.add(surahNumber)) {
-                updated.remove(surahNumber)
+            val updated = if (surahNumber in current.favoriteSurahs) {
+                current.favoriteSurahs - surahNumber
+            } else {
+                current.favoriteSurahs + surahNumber
             }
+            persisted = updated
             current.copy(favoriteSurahs = updated)
         }
+        persistFavoriteSurahs(persisted)
+    }
+
+    fun setFavoriteSurahs(surahNumbers: Set<Int>) {
+        val sanitized = surahNumbers.filter { it in 1..114 }.toSet()
+        _state.update { it.copy(favoriteSurahs = sanitized) }
+        persistFavoriteSurahs(sanitized)
     }
 
     fun toggleShuffle() {
@@ -691,5 +716,10 @@ class QuranAudioManager(
     private fun stopProgressPoller() {
         progressJob?.cancel()
         progressJob = null
+    }
+
+    companion object {
+        private const val PREFS_NAME = "mihrab.quran.audio.v1"
+        private const val KEY_FAVORITE_SURAHS = "favorite_surahs_v1"
     }
 }

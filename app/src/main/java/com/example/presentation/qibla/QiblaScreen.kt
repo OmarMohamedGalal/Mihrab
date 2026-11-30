@@ -74,6 +74,7 @@ import com.example.core.util.FormattingUtils
 import com.example.domain.qibla.QiblaCalculator
 import com.example.presentation.MainUiState
 import com.example.sensors.CompassAccuracy
+import com.example.sensors.CompassSensorState
 import com.example.ui.theme.EmeraldAligned
 import com.example.ui.theme.RobotoMonoFamily
 import com.example.ui.theme.RobotoSerifFamily
@@ -86,6 +87,7 @@ import kotlin.math.sin
 @Composable
 fun QiblaScreen(
     uiState: MainUiState,
+    compassState: CompassSensorState = uiState.compassState,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalStrings.current
@@ -95,7 +97,7 @@ fun QiblaScreen(
     var selectedMode by remember { mutableIntStateOf(0) } // 0 = Compass, 1 = Map
     var showCalibrationDialog by remember { mutableStateOf(false) }
 
-    val compass = uiState.compassState
+    val compass = compassState
     val qiblaBearing = uiState.qiblaBearing
     val heading = compass.headingDegrees.toDouble()
     val signedDiff = QiblaCalculator.shortestSignedAngleDiff(heading, qiblaBearing)

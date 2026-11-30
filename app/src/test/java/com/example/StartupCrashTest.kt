@@ -9,13 +9,17 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.preferences.UserPreferences
 import com.example.data.preferences.defaultDynamicColorEnabled
 import com.example.sensors.QiblaSensorManager
+import com.example.services.QuranAudioManager
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,6 +60,7 @@ class StartupCrashTest {
         composeRule.onNodeWithTag("mini_player_expand_button").assertExists().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("quran_full_now_playing_screen").assertExists()
+        composeRule.onNodeWithTag("now_playing_quran_emblem").assertExists()
         composeRule.onNodeWithTag("expressive_wavy_scrubber").assertExists()
         composeRule.onNodeWithTag("now_playing_collapse_button").performClick()
         composeRule.waitForIdle()
@@ -146,5 +151,64 @@ class StartupCrashTest {
         shadowSm.sendSensorEventToListeners(event)
         job.join()
         assertTrue(received)
+    }
+
+    @Test
+    fun quranAudioManagerFavoritesStartEmptyAndPersistAcrossInstances() {
+        val appContext = ApplicationProvider.getApplicationContext<Context>()
+        appContext.getSharedPreferences("mihrab.quran.audio.v1", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+
+        val manager1 = QuranAudioManager(appContext)
+        assertTrue("Favorites should start empty so user selects their own", manager1.state.value.favoriteSurahs.isEmpty())
+
+        manager1.toggleFavoriteSurah(18)
+        manager1.toggleFavoriteSurah(67)
+        assertEquals(setOf(18, 67), manager1.state.value.favoriteSurahs)
+
+        // New instance should load the exact same persisted user favorites
+        val manager2 = QuranAudioManager(appContext)
+        assertEquals(setOf(18, 67), manager2.state.value.favoriteSurahs)
+
+        manager2.toggleFavoriteSurah(18)
+        assertFalse(manager2.state.value.favoriteSurahs.contains(18))
+
+        manager2.setFavoriteSurahs(setOf(1, 36, 114))
+        val manager3 = QuranAudioManager(appContext)
+        assertEquals(setOf(1, 36, 114), manager3.state.value.favoriteSurahs)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp")
+    fun quranListenUserCanSelectAndToggleFavoritesWithoutErrors() {
+        val appContext = ApplicationProvider.getApplicationContext<Context>()
+        appContext.getSharedPreferences("mihrab.quran.audio.v1", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_quran").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("quran_mode_listen").performClick()
+        composeRule.waitForIdle()
+
+        // Switch to Favorites tab: starts empty with a real selection CTA button
+        composeRule.onNodeWithTag("quran_listen_tab_2").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("choose_favorites_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Filter to Surah 18 (Al-Kahf) and select it
+        composeRule.onNodeWithTag("select_favorites_search_input").performTextInput("18")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("select_fav_surah_18").assertExists().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("save_favorites_button").performClick()
+        composeRule.waitForIdle()
+
+        // Selected surah appears in Favorites tab and can be removed by heart toggle
+        composeRule.onNodeWithTag("listen_surah_item_18").assertExists()
+        composeRule.onNodeWithTag("listen_fav_surah_18").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("choose_favorites_button").assertExists()
     }
 }

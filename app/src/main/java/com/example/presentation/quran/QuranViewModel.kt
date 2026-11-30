@@ -281,6 +281,7 @@ class QuranViewModel(private val container: AppContainer) : ViewModel() {
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
         initialValue = QuranUiState(
+            audioState = container.quranAudioManager.state.value,
             tajweedEnabled = tajweedEnabled.value,
             khatmahState = khatmahState.value,
             readingTheme = readingTheme.value,
@@ -717,6 +718,7 @@ class QuranViewModel(private val container: AppContainer) : ViewModel() {
     fun toggleMuteAudio() = container.quranAudioManager.toggleMute()
     fun adjustAudioVolume(delta: Float) = container.quranAudioManager.adjustVolume(delta)
     fun toggleFavoriteAudioSurah(surahNumber: Int) = container.quranAudioManager.toggleFavoriteSurah(surahNumber)
+    fun setFavoriteAudioSurahs(surahNumbers: Set<Int>) = container.quranAudioManager.setFavoriteSurahs(surahNumbers)
 
     fun downloadSurahAudioOffline(
         surahNumber: Int,

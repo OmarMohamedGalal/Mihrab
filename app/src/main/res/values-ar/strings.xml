@@ -5,7 +5,7 @@
     <string name="widget_quran_verse_label">آية اليوم</string>
     <string name="widget_quran_verse_desc">آية قرآنية يومية — اضغط على الويدجت للانتقال إلى آية أخرى</string>
     <string name="widget_hijri_date_label">التاريخ الهجري</string>
-    <string name="widget_hijri_date_desc">بطاقة التاريخ الهجري والميلادي — اضغط لفتح التقويم</string>
+    <string name="widget_hijri_date_desc">بطاقة التاريخ الهجري والميلادي — اضغط لفتح تقويم الهاتف</string>
     <string name="widget_qibla_circle_label">دائرة القبلة</string>
     <string name="widget_qibla_circle_desc">بوصلة اتجاه القبلة الدائرية — اضغط لفتح البوصلة الحية</string>
     <string name="widget_timetable_label">جدول الصلوات</string>
@@ -18,4 +18,22 @@
     <string name="widget_transparent_quran_desc">ويدجت Material 3 لآية قرآنية برسم المدينة — اضغط لتغيير الآية</string>
     <string name="widget_transparent_weekday_label">اليوم بالخط العربي</string>
     <string name="widget_transparent_weekday_desc">ويدجت Material 3 بالخط العربي لاسم اليوم والتاريخ</string>
+    <string name="widget_thuluth_weekday_square_label">مربع اليوم بالثلث</string>
+    <string name="widget_thuluth_weekday_square_desc">ويدجت مربع لاسم اليوم بخط الثلث مع التاريخ — اضغط لفتح تقويم الهاتف</string>
+    <string name="widget_thuluth_gregorian_square_label">مربع الشهر الميلادي بالثلث</string>
+    <string name="widget_thuluth_gregorian_square_desc">ويدجت مربع للشهر الميلادي بخط الثلث فوق رقم اليوم — اضغط لفتح تقويم الهاتف</string>
+    <string name="widget_thuluth_hijri_square_label">مربع الشهر الهجري بالثلث</string>
+    <string name="widget_thuluth_hijri_square_desc">ويدجت مربع للشهر الهجري بخط الثلث فوق رقم اليوم — اضغط لفتح تقويم الهاتف</string>
+    <string name="widget_modern_hijri_english_label">مربع الهجري العصري</string>
+    <string name="widget_modern_hijri_english_desc">ويدجت مربع أنيق بالخط الإنجليزي للتاريخ الهجري — اضغط لفتح تقويم الهاتف</string>
+    <string name="widget_modern_gregorian_english_label">مربع الميلادي العصري</string>
+    <string name="widget_modern_gregorian_english_desc">ويدجت مربع أنيق بالخط الإنجليزي للتاريخ الميلادي — اضغط لفتح تقويم الهاتف</string>
+    <string name="widget_tasbih_label">سبحة التسبيح</string>
+    <string name="widget_tasbih_desc">عداد تسبيح بتصميم Material 3 مع اختيار الذكر والهدف وزر إعادة عند بلوغ الهدف</string>
+    <string name="widget_adhkar_card_label">أذكار الصباح والمساء</string>
+    <string name="widget_adhkar_card_desc">بطاقة أذكار الصباح والمساء بإطار هندسي — اضغط للتنقل بين الأذكار</string>
+    <string name="widget_hadith_card_label">حديث يومي</string>
+    <string name="widget_hadith_card_desc">بطاقة حديث نبوي شريف بخط عربي أصيل — اضغط للحديث التالي</string>
+    <string name="widget_calligraphy_prayer_label">شريط الصلوات بالثلث</string>
+    <string name="widget_calligraphy_prayer_desc">شريط مواقيت الصلاة بخط الثلث مع العد التنازلي وشريط التقدم</string>
 </resources>

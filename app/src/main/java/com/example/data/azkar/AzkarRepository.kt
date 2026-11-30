@@ -198,28 +198,52 @@ class AzkarRepository(private val dhikrDao: DhikrDao) {
 
         val dailyHadiths = listOf(
             DailyHadithItem(
+                arabicText = "قَالَ رَسُولُ اللَّهِ ﷺ: كَيْفَ أَنْتُمْ إِذَا نَزَلَ ابْنُ مَرْيَمَ فِيكُمْ وَإِمَامُكُمْ مِنْكُمْ؟",
+                translationEn = "The Messenger of Allah (ﷺ) said: How will you be when the son of Maryam descends among you and your Imam is from among you?",
+                sourceEn = "Sahih Muslim",
+                sourceAr = "صحيح مسلم"
+            ),
+            DailyHadithItem(
                 arabicText = "أَحَبُّ الأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ",
                 translationEn = "The most beloved of deeds to Allah are those that are most consistent, even if they are small.",
-                sourceEn = "Sahih al-Bukhari 6464",
-                sourceAr = "صحيح البخاري ٦٤٦٤"
+                sourceEn = "Sahih al-Bukhari",
+                sourceAr = "صحيح البخاري"
             ),
             DailyHadithItem(
                 arabicText = "أَقْرَبُ مَا يَكُونُ الْعَبْدُ مِنْ رَبِّهِ وَهُوَ سَاجِدٌ فَأَكْثِرُوا الدُّعَاءَ",
                 translationEn = "The closest that a servant comes to his Lord is when he is prostrating, so increase your supplication.",
-                sourceEn = "Sahih Muslim 482",
-                sourceAr = "صحيح مسلم ٤٨٢"
+                sourceEn = "Sahih Muslim",
+                sourceAr = "صحيح مسلم"
             ),
             DailyHadithItem(
                 arabicText = "كَلِمَتَانِ خَفِيفَتَانِ عَلَى اللِّسَانِ ثَقِيلَتَانِ فِي الْمِيزَانِ حَبِيبَتَانِ إِلَى الرَّحْمَنِ: سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ",
                 translationEn = "Two words are light on the tongue, heavy on the scale, and beloved to the Most Merciful: SubhanAllahi wa bihamdihi, SubhanAllahil-'Azim.",
-                sourceEn = "Sahih al-Bukhari 6406",
-                sourceAr = "صحيح البخاري ٦٤٠٦"
+                sourceEn = "Sahih al-Bukhari",
+                sourceAr = "صحيح البخاري"
             ),
             DailyHadithItem(
                 arabicText = "خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ",
                 translationEn = "The best among you are those who learn the Quran and teach it.",
-                sourceEn = "Sahih al-Bukhari 5027",
-                sourceAr = "صحيح البخاري ٥٠٢٧"
+                sourceEn = "Sahih al-Bukhari",
+                sourceAr = "صحيح البخاري"
+            ),
+            DailyHadithItem(
+                arabicText = "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى",
+                translationEn = "Actions are judged only by intentions, and every person shall have only what they intended.",
+                sourceEn = "Sahih al-Bukhari",
+                sourceAr = "صحيح البخاري"
+            ),
+            DailyHadithItem(
+                arabicText = "مَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ",
+                translationEn = "Whoever follows a path in pursuit of knowledge, Allah will make easy for him a path to Paradise.",
+                sourceEn = "Sahih Muslim",
+                sourceAr = "صحيح مسلم"
+            ),
+            DailyHadithItem(
+                arabicText = "لَا يُؤْمِنُ أَحَدُكُمْ حَتَّى يُحِبَّ لِأَخِيهِ مَا يُحِبُّ لِنَفْسِهِ",
+                translationEn = "None of you truly believes until he loves for his brother what he loves for himself.",
+                sourceEn = "Sahih al-Bukhari",
+                sourceAr = "صحيح البخاري"
             )
         )
 

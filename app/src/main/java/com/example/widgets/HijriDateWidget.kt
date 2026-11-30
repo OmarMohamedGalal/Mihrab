@@ -51,7 +51,7 @@ class HijriDateWidget : GlanceAppWidget() {
         val app = context.applicationContext as MihrabApplication
         val prefsFlow = app.container.preferencesDataStore.preferencesFlow
         val initialPrefs = prefsFlow.first()
-        val clickAction = WidgetDestinations.openAppAction(context, WidgetDestinations.CALENDAR)
+        val clickAction = WidgetDestinations.openPhoneCalendarAction(context)
 
         provideContent {
             val prefs by prefsFlow.collectAsState(initial = initialPrefs)
