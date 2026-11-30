@@ -107,7 +107,8 @@ class QuranPlaybackService : Service() {
         val stopPending = serviceActionPendingIntent(ACTION_STOP, 104)
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_art)
+            .setSmallIcon(R.drawable.ic_notification_mihrab)
+            .setColor(0xFF3B82F6.toInt())
             .setContentTitle(title)
             .setContentText(subtitle)
             .setSubText(if (state.isPlaying) "Playing" else if (state.isBuffering) "Loading..." else "Paused")

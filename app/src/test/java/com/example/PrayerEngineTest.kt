@@ -100,4 +100,71 @@ class PrayerEngineTest {
         val diffWrap = QiblaCalculator.shortestSignedAngleDiff(355.0, 5.0)
         assertEquals(10.0, diffWrap, 0.001)
     }
+
+    @Test
+    fun allCalculationMethodsProduceValidChronologicalTimesAndSummaries() {
+        val date = LocalDate.of(2025, 3, 20)
+        val zone = ZoneId.of("Asia/Amman")
+        assertTrue("Expected at least 30 calculation methods", CalculationMethod.entries.size >= 30)
+
+        CalculationMethod.entries.forEach { method ->
+            val times = PrayerTimeCalculator.calculate(
+                date = date,
+                zoneId = zone,
+                params = PrayerTimeCalculator.Params(
+                    latitude = 31.9454,
+                    longitude = 35.9284,
+                    method = method
+                )
+            )
+            assertTrue("Fajr < Sunrise for $method", times.fajr.isBefore(times.sunrise))
+            assertTrue("Sunrise < Dhuhr for $method", times.sunrise.isBefore(times.dhuhr))
+            assertTrue("Dhuhr < Asr for $method", times.dhuhr.isBefore(times.asr))
+            assertTrue("Asr < Maghrib for $method", times.asr.isBefore(times.maghrib))
+            assertTrue("Maghrib < Isha for $method", times.maghrib.isBefore(times.isha))
+            assertTrue(method.summaryParameters(isArabic = false).isNotBlank())
+            assertTrue(method.summaryParameters(isArabic = true).isNotBlank())
+        }
+    }
+
+    @Test
+    fun jordanEgyptAndTehranMethodsApplyOfficialAnglesAndOffsets() {
+        val date = LocalDate.of(2025, 3, 20)
+        val ammanZone = ZoneId.of("Asia/Amman")
+        val jordan = PrayerTimeCalculator.calculate(
+            date,
+            ammanZone,
+            PrayerTimeCalculator.Params(31.9454, 35.9284, method = CalculationMethod.JORDAN)
+        )
+        val mwl = PrayerTimeCalculator.calculate(
+            date,
+            ammanZone,
+            PrayerTimeCalculator.Params(31.9454, 35.9284, method = CalculationMethod.MWL)
+        )
+        // Jordan uses +5m Maghrib precautionary offset and 18° Isha vs MWL 17° Isha
+        assertEquals(5L, Duration.between(mwl.maghrib, jordan.maghrib).toMinutes())
+        assertTrue(jordan.isha.isAfter(mwl.isha))
+
+        // Egypt (19.5° Fajr) starts Fajr earlier than MWL (18° Fajr) at the same coordinates
+        val cairoZone = ZoneId.of("Africa/Cairo")
+        val egypt = PrayerTimeCalculator.calculate(
+            date,
+            cairoZone,
+            PrayerTimeCalculator.Params(30.0444, 31.2357, method = CalculationMethod.EGYPT)
+        )
+        val cairoMwl = PrayerTimeCalculator.calculate(
+            date,
+            cairoZone,
+            PrayerTimeCalculator.Params(30.0444, 31.2357, method = CalculationMethod.MWL)
+        )
+        assertTrue(egypt.fajr.isBefore(cairoMwl.fajr))
+
+        // Tehran (4.5° Maghrib angle) has Maghrib noticeably later than standard horizon sunset
+        val tehran = PrayerTimeCalculator.calculate(
+            date,
+            ammanZone,
+            PrayerTimeCalculator.Params(31.9454, 35.9284, method = CalculationMethod.TEHRAN)
+        )
+        assertTrue(Duration.between(mwl.maghrib, tehran.maghrib).toMinutes() >= 14L)
+    }
 }

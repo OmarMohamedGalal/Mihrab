@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,10 +43,12 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -55,7 +58,6 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LockClock
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -65,8 +67,12 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +81,7 @@ import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -95,11 +102,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalStrings
 import com.example.data.quran.QuranMetadata
@@ -136,6 +145,7 @@ fun QuranListenView(
     var listenSearchQuery by rememberSaveable { mutableStateOf("") }
     var showFullPlayer by rememberSaveable { mutableStateOf(openFullPlayerNonce > 0) }
     var handledFullPlayerNonce by rememberSaveable { mutableIntStateOf(0) }
+    var showSelectFavoritesDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(openFullPlayerNonce) {
         if (openFullPlayerNonce > handledFullPlayerNonce) {
@@ -165,6 +175,12 @@ fun QuranListenView(
                 it.styleAr.contains(q)
         }
     }
+
+    val activeSurahNumber = if (audio.surahNumber > 0) audio.surahNumber else uiState.prefs.lastReadSurah.coerceIn(1, 114)
+    val activeSurahMeta = QuranMetadata.surahByNumber(activeSurahNumber)
+    val activeReciterMeta = QuranRecitersCatalog.reciterById(
+        if (audio.surahNumber > 0) audio.reciterId else selectedReciter.id
+    )
 
     Box(
         modifier = modifier
@@ -212,18 +228,19 @@ fun QuranListenView(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Horizontal Tabs matching M3 Expressive header
+            val favCount = audio.favoriteSurahs.size
             val tabs = if (isArabic) {
                 listOf(
                     "السور (١١٤)",
                     "القراء (${QuranScriptFormatter.toArabicIndic(QuranRecitersCatalog.reciters.size)})",
-                    "المفضلة",
+                    if (favCount > 0) "المفضلة (${QuranScriptFormatter.toArabicIndic(favCount)})" else "المفضلة",
                     "التحميلات"
                 )
             } else {
                 listOf(
                     "Surahs (114)",
                     "Reciters (${QuranRecitersCatalog.reciters.size})",
-                    "Favorites",
+                    if (favCount > 0) "Favorites ($favCount)" else "Favorites",
                     "Downloaded"
                 )
             }
@@ -339,8 +356,13 @@ fun QuranListenView(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Main Content List
-            when (activeTab) {
+            // Main Content List (kept above the mini-player so controls are never obscured or intercepted)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                when (activeTab) {
                 0 -> {
                     SurahTrackList(
                         surahs = filteredSurahs,
@@ -383,36 +405,83 @@ fun QuranListenView(
                     val favSurahs = remember(filteredSurahs, audio.favoriteSurahs) {
                         filteredSurahs.filter { audio.favoriteSurahs.contains(it.number) }
                     }
-                    if (favSurahs.isEmpty()) {
-                        EmptyListenState(
-                            message = if (isArabic) {
-                                "لا توجد سور في المفضلة بعد. اضغط على أيقونة القلب لإضافة سورك المفضلة."
-                            } else {
-                                "No favorite Surahs yet. Tap the heart icon on any Surah to save it here."
-                            }
-                        )
-                    } else {
-                        SurahTrackList(
-                            surahs = favSurahs,
-                            selectedReciter = selectedReciter,
-                            audio = audio,
-                            isArabic = isArabic,
-                            onPlaySurah = { viewModel.playSurahAudio(it.number, selectedReciter.id) },
-                            onOpenFullPlayer = { surah ->
-                                if (audio.surahNumber != surah.number) {
-                                    viewModel.playSurahAudio(surah.number, selectedReciter.id)
-                                }
-                                showFullPlayer = true
-                            },
-                            onToggleFavorite = { viewModel.toggleFavoriteAudioSurah(it.number) },
-                            onDownloadOrDelete = { surah, isDownloaded ->
-                                if (isDownloaded) {
-                                    viewModel.deleteOfflineSurahAudio(surah.number, selectedReciter.id)
+                    when {
+                        audio.favoriteSurahs.isEmpty() -> {
+                            EmptyFavoritesState(
+                                isArabic = isArabic,
+                                onSelectFavorites = { showSelectFavoritesDialog = true }
+                            )
+                        }
+                        favSurahs.isEmpty() -> {
+                            EmptyListenState(
+                                message = if (isArabic) {
+                                    "لا توجد سور مطابقة لبحثك في المفضلة."
                                 } else {
-                                    viewModel.downloadSurahAudioOffline(surah.number, selectedReciter.id)
+                                    "No matching Surahs in your favorites."
                                 }
+                            )
+                        }
+                        else -> {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (isArabic) {
+                                            "سورك المفضلة (${QuranScriptFormatter.toArabicIndic(audio.favoriteSurahs.size)})"
+                                        } else {
+                                            "Your Favorites (${audio.favoriteSurahs.size})"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontFamily = NotoSansArabicFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    FilledTonalButton(
+                                        onClick = { showSelectFavoritesDialog = true },
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("edit_favorites_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Edit,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isArabic) "اختيار السور" else "Select Surahs",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontFamily = NotoSansArabicFamily
+                                        )
+                                    }
+                                }
+                                SurahTrackList(
+                                    surahs = favSurahs,
+                                    selectedReciter = selectedReciter,
+                                    audio = audio,
+                                    isArabic = isArabic,
+                                    onPlaySurah = { viewModel.playSurahAudio(it.number, selectedReciter.id) },
+                                    onOpenFullPlayer = { surah ->
+                                        if (audio.surahNumber != surah.number || audio.reciterId != selectedReciter.id) {
+                                            viewModel.playSurahAudio(surah.number, selectedReciter.id)
+                                        }
+                                        showFullPlayer = true
+                                    },
+                                    onToggleFavorite = { viewModel.toggleFavoriteAudioSurah(it.number) },
+                                    onDownloadOrDelete = { surah, isDownloaded ->
+                                        if (isDownloaded) {
+                                            viewModel.deleteOfflineSurahAudio(surah.number, selectedReciter.id)
+                                        } else {
+                                            viewModel.downloadSurahAudioOffline(surah.number, selectedReciter.id)
+                                        }
+                                    }
+                                )
                             }
-                        )
+                        }
                     }
                 }
 
@@ -436,7 +505,7 @@ fun QuranListenView(
                             isArabic = isArabic,
                             onPlaySurah = { viewModel.playSurahAudio(it.number, selectedReciter.id) },
                             onOpenFullPlayer = { surah ->
-                                if (audio.surahNumber != surah.number) {
+                                if (audio.surahNumber != surah.number || audio.reciterId != selectedReciter.id) {
                                     viewModel.playSurahAudio(surah.number, selectedReciter.id)
                                 }
                                 showFullPlayer = true
@@ -449,38 +518,32 @@ fun QuranListenView(
                     }
                 }
             }
+            }
+
+            // Docked Bottom Mini-Player Pill (matching Image 1 bottom pill without overlapping list buttons)
+            ExpressiveMiniPlayerPill(
+                surah = activeSurahMeta,
+                reciter = activeReciterMeta,
+                isPlaying = audio.isPlaying,
+                isBuffering = audio.isBuffering,
+                isOffline = audio.isOfflinePlayback || audio.isSurahDownloaded(activeReciterMeta.id, activeSurahMeta.number),
+                isArabic = isArabic,
+                onExpand = { showFullPlayer = true },
+                onPrevious = { viewModel.previousSurahTrack() },
+                onPlayPause = {
+                    if (audio.surahNumber <= 0) {
+                        viewModel.playSurahAudio(activeSurahMeta.number, activeReciterMeta.id)
+                    } else {
+                        viewModel.toggleAudioPlayPause()
+                    }
+                },
+                onNext = { viewModel.nextSurahTrack() },
+                modifier = Modifier
+                    .padding(vertical = 8.dp)
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+            )
         }
-
-        // Floating Bottom Mini-Player Pill (matching Image 1 bottom pill)
-        val activeSurahNumber = if (audio.surahNumber > 0) audio.surahNumber else uiState.prefs.lastReadSurah.coerceIn(1, 114)
-        val activeSurahMeta = QuranMetadata.surahByNumber(activeSurahNumber)
-        val activeReciterMeta = QuranRecitersCatalog.reciterById(
-            if (audio.surahNumber > 0) audio.reciterId else selectedReciter.id
-        )
-
-        ExpressiveMiniPlayerPill(
-            surah = activeSurahMeta,
-            reciter = activeReciterMeta,
-            isPlaying = audio.isPlaying,
-            isBuffering = audio.isBuffering,
-            isOffline = audio.isOfflinePlayback || audio.isSurahDownloaded(activeReciterMeta.id, activeSurahMeta.number),
-            isArabic = isArabic,
-            onExpand = { showFullPlayer = true },
-            onPrevious = { viewModel.previousSurahTrack() },
-            onPlayPause = {
-                if (audio.surahNumber <= 0) {
-                    viewModel.playSurahAudio(activeSurahMeta.number, activeReciterMeta.id)
-                } else {
-                    viewModel.toggleAudioPlayPause()
-                }
-            },
-            onNext = { viewModel.nextSurahTrack() },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .widthIn(max = 640.dp)
-                .fillMaxWidth()
-        )
 
         // Full-Screen Now Playing Sheet / Overlay (matching Image 1 right screen & Image 2)
         AnimatedVisibility(
@@ -523,6 +586,23 @@ fun QuranListenView(
                 },
                 onToggleMute = { viewModel.toggleMuteAudio() },
                 onAdjustVolume = { viewModel.adjustAudioVolume(it) }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showSelectFavoritesDialog,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+        ) {
+            BackHandler { showSelectFavoritesDialog = false }
+            SelectFavoriteSurahsDialog(
+                initialSelected = audio.favoriteSurahs,
+                isArabic = isArabic,
+                onSave = { selectedSet ->
+                    viewModel.setFavoriteAudioSurahs(selectedSet)
+                    showSelectFavoritesDialog = false
+                },
+                onDismiss = { showSelectFavoritesDialog = false }
             )
         }
     }
@@ -606,14 +686,14 @@ private fun SurahTrackList(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = Icons.Filled.MusicNote,
-                                    contentDescription = null,
+                                    painter = painterResource(id = R.drawable.ic_quran_kareem_emblem),
+                                    contentDescription = if (isArabic) "القرآن الكريم" else "The Holy Quran",
                                     tint = if (isCurrentPlaying) {
                                         MaterialTheme.colorScheme.onPrimaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.onSecondaryContainer
                                     },
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(30.dp)
                                 )
                             }
                         }
@@ -656,12 +736,16 @@ private fun SurahTrackList(
                     IconButton(
                         onClick = { onToggleFavorite(surah) },
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(48.dp)
                             .testTag("listen_fav_surah_${surah.number}")
                     ) {
                         Icon(
                             imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            contentDescription = "Favorite",
+                            contentDescription = if (isFavorite) {
+                                if (isArabic) "إزالة من المفضلة" else "Remove from favorites"
+                            } else {
+                                if (isArabic) "إضافة إلى المفضلة" else "Add to favorites"
+                            },
                             tint = if (isCurrentPlaying) {
                                 MaterialTheme.colorScheme.onPrimary
                             } else if (isFavorite) {
@@ -669,7 +753,7 @@ private fun SurahTrackList(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
 
@@ -870,9 +954,10 @@ private fun ExpressiveMiniPlayerPill(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Filled.MusicNote,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            painter = painterResource(id = R.drawable.ic_quran_kareem_emblem),
+                            contentDescription = if (isArabic) "القرآن الكريم" else "The Holy Quran",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(32.dp)
                         )
                     }
                 }
@@ -1045,7 +1130,7 @@ private fun ExpressiveFullNowPlayingScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Large Circular Artwork Emblem (matching Image 1 right screen centerpiece)
+            // Large Circular Artwork Emblem with themed Quran Kareem calligraphy
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
@@ -1054,23 +1139,27 @@ private fun ExpressiveFullNowPlayingScreen(
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(24.dp)
+                    modifier = Modifier.padding(20.dp)
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            imageVector = Icons.Filled.MusicNote,
-                            contentDescription = null,
+                            painter = painterResource(id = R.drawable.ic_quran_kareem_emblem),
+                            contentDescription = if (isArabic) "القرآن الكريم" else "The Holy Quran",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(72.dp)
+                            modifier = Modifier
+                                .size(102.dp)
+                                .testTag("now_playing_quran_emblem")
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = "سورة ${surah.nameAr}",
                             fontFamily = AmiriFamily,
-                            fontSize = 30.sp,
+                            fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = if (isDownloaded) {
@@ -1137,15 +1226,35 @@ private fun ExpressiveFullNowPlayingScreen(
                     )
                 }
 
-                IconButton(
-                    onClick = onToggleFavorite,
-                    modifier = Modifier.testTag("now_playing_favorite_button")
+                Surface(
+                    shape = CircleShape,
+                    color = if (isFavorite) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        Color.Transparent
+                    },
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = "Favorite",
-                        tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    IconButton(
+                        onClick = onToggleFavorite,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("now_playing_favorite_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = if (isFavorite) {
+                                if (isArabic) "إزالة من المفضلة" else "Remove from favorites"
+                            } else {
+                                if (isArabic) "إضافة إلى المفضلة" else "Add to favorites"
+                            },
+                            tint = if (isFavorite) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
                 }
 
                 IconButton(
@@ -1601,11 +1710,275 @@ private fun formatMillisToMinutesSeconds(ms: Long): String {
 }
 
 @Composable
+private fun EmptyFavoritesState(
+    isArabic: Boolean,
+    onSelectFavorites: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+            modifier = Modifier.size(56.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Filled.FavoriteBorder,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+        Text(
+            text = if (isArabic) {
+                "لم تختر أي سورة في المفضلة بعد.\nاختر سورك المفضلة الآن أو اضغط على أيقونة القلب بجانب أي سورة."
+            } else {
+                "No favorite Surahs selected yet.\nChoose your favorite Surahs below or tap the heart icon on any Surah."
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            fontFamily = NotoSansArabicFamily,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        FilledTonalButton(
+            onClick = onSelectFavorites,
+            modifier = Modifier.testTag("choose_favorites_button")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = if (isArabic) "اختيار السور المفضلة" else "Select Favorite Surahs",
+                fontFamily = NotoSansArabicFamily,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectFavoriteSurahsDialog(
+    initialSelected: Set<Int>,
+    isArabic: Boolean,
+    onSave: (Set<Int>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var draftSelection by remember(initialSelected) { mutableStateOf(initialSelected) }
+
+    val filtered = remember(query) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            QuranMetadata.surahs
+        } else {
+            QuranMetadata.surahs.filter {
+                it.nameAr.contains(q) ||
+                    it.nameEn.contains(q, ignoreCase = true) ||
+                    it.number.toString() == q
+            }
+        }
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("select_favorites_dialog")
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 640.dp)
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            // Top bar with Close, Title + Count, and Save pill button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("cancel_favorites_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = if (isArabic) "إغلاق" else "Close"
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (isArabic) {
+                        "اختر السور المفضلة (${QuranScriptFormatter.toArabicIndic(draftSelection.size)})"
+                    } else {
+                        "Favorite Surahs (${draftSelection.size})"
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontFamily = NotoSansArabicFamily,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (draftSelection.isNotEmpty()) {
+                    TextButton(
+                        onClick = { draftSelection = emptySet() },
+                        modifier = Modifier.testTag("clear_favorites_button")
+                    ) {
+                        Text(
+                            text = if (isArabic) "مسح" else "Clear",
+                            fontFamily = NotoSansArabicFamily
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Button(
+                    onClick = { onSave(draftSelection) },
+                    shape = CircleShape,
+                    modifier = Modifier.testTag("save_favorites_button")
+                ) {
+                    Text(
+                        text = if (isArabic) "حفظ" else "Save",
+                        fontFamily = NotoSansArabicFamily,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = {
+                    Text(
+                        text = if (isArabic) "ابحث عن سورة..." else "Search Surah...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = NotoSansArabicFamily
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = if (isArabic) "بحث" else "Search"
+                    )
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = if (isArabic) "مسح" else "Clear"
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("select_favorites_search_input")
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("select_favorites_list"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
+                items(filtered, key = { it.number }) { surah ->
+                    val checked = draftSelection.contains(surah.number)
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (checked) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainer
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                draftSelection = if (checked) {
+                                    draftSelection - surah.number
+                                } else {
+                                    draftSelection + surah.number
+                                }
+                            }
+                            .testTag("select_fav_surah_${surah.number}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { isChecked ->
+                                    draftSelection = if (isChecked) {
+                                        draftSelection + surah.number
+                                    } else {
+                                        draftSelection - surah.number
+                                    }
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isArabic) {
+                                        "${QuranScriptFormatter.toArabicIndic(surah.number)}. سورة ${surah.nameAr}"
+                                    } else {
+                                        "${surah.number}. ${surah.nameEn} • سورة ${surah.nameAr}"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontFamily = NotoSansArabicFamily,
+                                    fontWeight = if (checked) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (checked) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                                Text(
+                                    text = if (isArabic) {
+                                        "${QuranScriptFormatter.toArabicIndic(surah.ayahCount)} آية"
+                                    } else {
+                                        "${surah.ayahCount} Ayahs"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = NotoSansArabicFamily,
+                                    color = if (checked) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun EmptyListenState(message: String) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
+            .padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 104.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(

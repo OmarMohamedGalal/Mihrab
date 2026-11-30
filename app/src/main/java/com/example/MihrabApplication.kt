@@ -20,8 +20,8 @@ class MihrabApplication : Application() {
         super.onCreate()
         container = AppContainer(this)
         PrayerNotificationHelper.ensureChannels(this)
-        runCatching { PrayerRescheduleWorker.enqueueDailyRefresh(this) }
         appScope.launch {
+            runCatching { PrayerRescheduleWorker.enqueueDailyRefresh(this@MihrabApplication) }
             container.quranRepository.ensureStarterDataSeeded()
         }
     }

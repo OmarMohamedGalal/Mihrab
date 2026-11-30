@@ -57,6 +57,8 @@ import com.example.presentation.quran.QuranViewModel
 import com.example.presentation.settings.SettingsScreen
 import com.example.presentation.settings.WidgetsPreviewScreen
 import com.example.widgets.WidgetDestinations
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
 @Serializable object PrayerRoute
@@ -81,8 +83,11 @@ fun AppNavigation(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination
 
-    val quranUiState by quranViewModel.uiState.collectAsStateWithLifecycle()
-    val dhikrUiState by dhikrViewModel.uiState.collectAsStateWithLifecycle()
+    val isQuranReaderActive by remember(quranViewModel) {
+        quranViewModel.uiState
+            .map { it.selectedSurahNumber != null || it.selectedMushafPage != null }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = false)
 
     var showCityPicker by remember { mutableStateOf(false) }
 
@@ -96,18 +101,19 @@ fun AppNavigation(
         }
     }
 
-    val navItems = listOf(
-        SliderNavItem(PrayerRoute, strings.navPrayer, Icons.Filled.Mosque, Icons.Outlined.Mosque, "nav_prayer"),
-        SliderNavItem(QiblaRoute, strings.navQibla, Icons.Filled.Explore, Icons.Outlined.Explore, "nav_qibla"),
-        SliderNavItem(QuranRoute, strings.navQuran, Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook, "nav_quran"),
-        SliderNavItem(DhikrRoute, strings.navDhikr, Icons.Filled.RadioButtonChecked, Icons.Outlined.RadioButtonChecked, "nav_dhikr"),
-        SliderNavItem(SettingsRoute, strings.navSettings, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
-    )
+    val navItems = remember(strings) {
+        listOf(
+            SliderNavItem(PrayerRoute, strings.navPrayer, Icons.Filled.Mosque, Icons.Outlined.Mosque, "nav_prayer"),
+            SliderNavItem(QiblaRoute, strings.navQibla, Icons.Filled.Explore, Icons.Outlined.Explore, "nav_qibla"),
+            SliderNavItem(QuranRoute, strings.navQuran, Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook, "nav_quran"),
+            SliderNavItem(DhikrRoute, strings.navDhikr, Icons.Filled.RadioButtonChecked, Icons.Outlined.RadioButtonChecked, "nav_dhikr"),
+            SliderNavItem(SettingsRoute, strings.navSettings, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
+        )
+    }
 
     // Reading-first: hide the app bottom bar / rail while the mushaf reader is open so the
     // page owns the whole screen; leaving the reader (back) restores navigation.
-    val isQuranReaderOpen = currentDest?.hasRoute<QuranRoute>() == true &&
-        (quranUiState.selectedSurahNumber != null || quranUiState.selectedMushafPage != null)
+    val isQuranReaderOpen = currentDest?.hasRoute<QuranRoute>() == true && isQuranReaderActive
     val isFullScreenSubRoute = currentDest?.hasRoute<CalendarRoute>() == true ||
         currentDest?.hasRoute<WidgetsPreviewRoute>() == true ||
         isQuranReaderOpen
@@ -207,24 +213,32 @@ fun AppNavigation(
                         )
                     }
                     composable<QiblaRoute> {
-                        QiblaScreen(uiState = mainUiState)
+                        val compassState by mainViewModel.compassState.collectAsStateWithLifecycle()
+                        QiblaScreen(
+                            uiState = mainUiState,
+                            compassState = compassState
+                        )
                     }
                     composable<QuranRoute> {
+                        val quranUiState by quranViewModel.uiState.collectAsStateWithLifecycle()
                         QuranScreen(
                             uiState = quranUiState,
                             viewModel = quranViewModel
                         )
                     }
                     composable<DhikrRoute> {
+                        val dhikrUiState by dhikrViewModel.uiState.collectAsStateWithLifecycle()
                         DhikrScreen(
                             uiState = dhikrUiState,
                             viewModel = dhikrViewModel
                         )
                     }
                     composable<SettingsRoute> {
+                        val compassState by mainViewModel.compassState.collectAsStateWithLifecycle()
                         SettingsScreen(
                             uiState = mainUiState,
                             viewModel = mainViewModel,
+                            compassState = compassState,
                             onOpenCityPicker = { showCityPicker = true },
                             onOpenWidgets = {
                                 navController.navigate(WidgetsPreviewRoute) {

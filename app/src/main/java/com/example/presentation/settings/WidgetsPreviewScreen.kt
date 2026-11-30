@@ -6,6 +6,8 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,19 +23,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Mosque
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Widgets
@@ -42,6 +48,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,15 +82,28 @@ import com.example.presentation.MainUiState
 import com.example.presentation.MainViewModel
 import com.example.ui.theme.NotoSansArabicFamily
 import com.example.ui.theme.RobotoMonoFamily
+import com.example.widgets.AdhkarCardWidget
+import com.example.widgets.AdhkarCardWidgetReceiver
 import com.example.widgets.CalligraphyMonthWidgetReceiver
+import com.example.widgets.CalligraphyPrayerWidgetReceiver
 import com.example.widgets.CalligraphyWeekdayWidgetReceiver
 import com.example.widgets.DayCardWidgetReceiver
+import com.example.widgets.HadithCardWidgetReceiver
 import com.example.widgets.HijriDateWidgetReceiver
+import com.example.widgets.ModernGregorianEnglishWidgetReceiver
+import com.example.widgets.ModernHijriEnglishWidgetReceiver
 import com.example.widgets.PrayerGlanceWidgetReceiver
 import com.example.widgets.PrayerTimetableWidgetReceiver
 import com.example.widgets.QiblaCircleWidgetReceiver
 import com.example.widgets.QuranVerseWidgetReceiver
 import com.example.widgets.ResolvedWidgetPalette
+import com.example.widgets.TASBIH_WIDGET_DHIKRS
+import com.example.widgets.TASBIH_WIDGET_GOALS
+import com.example.widgets.TasbihWidgetDhikr
+import com.example.widgets.TasbihWidgetReceiver
+import com.example.widgets.ThuluthGregorianSquareWidgetReceiver
+import com.example.widgets.ThuluthHijriSquareWidgetReceiver
+import com.example.widgets.ThuluthWeekdaySquareWidgetReceiver
 import com.example.widgets.TransparentQuranVerseWidgetReceiver
 import com.example.widgets.WidgetShapeRenderer
 import com.example.widgets.WidgetThemeResolver
@@ -203,6 +223,275 @@ fun WidgetsPreviewScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
+                    }
+                }
+
+                // 0a. Interactive Tasbih Counter Widget (with Dhikr selector, Goal selector, & Restart on Goal)
+                item {
+                    val dhikrIdx = ((prefs.tasbihWidgetDhikrIndex % TASBIH_WIDGET_DHIKRS.size) +
+                        TASBIH_WIDGET_DHIKRS.size) % TASBIH_WIDGET_DHIKRS.size
+                    val selectedDhikr = TASBIH_WIDGET_DHIKRS[dhikrIdx]
+                    val goal = prefs.tasbihWidgetGoal.coerceIn(1, 10000)
+                    val count = prefs.tasbihWidgetCount.coerceAtLeast(0)
+
+                    WidgetPreviewCard(
+                        title = if (isArabic) "سبحة التسبيح" else "Tasbih Counter",
+                        subtitle = if (isArabic) {
+                            "اختر الذكر والهدف، ويظهر زر إعادة التشغيل تلقائياً عند بلوغ الهدف"
+                        } else {
+                            "Pick your dhikr and goal — switches to Restart automatically when reached"
+                        },
+                        icon = Icons.Filled.TouchApp,
+                        actionBadge = if (isArabic) "تفاعلي على الشاشة الرئيسية" else "Interactive on home screen",
+                        cardTestTag = "widget_preview_card_tasbih",
+                        stageBrush = stageBrush,
+                        onAddToHome = if (canPinWidget) {
+                            { requestPin(TasbihWidgetReceiver::class.java) }
+                        } else null,
+                        addToHomeLabel = strings.addToHomeScreenLabel,
+                        controls = {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (isArabic) "نوع الذكر" else "Dhikr type",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    TASBIH_WIDGET_DHIKRS.forEachIndexed { idx, item ->
+                                        FilterChip(
+                                            selected = idx == dhikrIdx,
+                                            onClick = { viewModel.setTasbihWidgetDhikr(idx) },
+                                            label = {
+                                                Text(
+                                                    text = if (isArabic) item.labelAr else item.labelEn,
+                                                    maxLines = 1
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("tasbih_dhikr_chip_$idx")
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    text = if (isArabic) "الهدف" else "Goal",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TASBIH_WIDGET_GOALS.forEach { presetGoal ->
+                                        FilterChip(
+                                            selected = presetGoal == goal,
+                                            onClick = { viewModel.setTasbihWidgetGoal(presetGoal) },
+                                            label = { Text("$presetGoal") },
+                                            modifier = Modifier.testTag("tasbih_goal_chip_$presetGoal")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    ) {
+                        TasbihWidgetPreviewBox(
+                            dhikr = selectedDhikr,
+                            count = count,
+                            goal = goal,
+                            isArabic = isArabic,
+                            palette = palette,
+                            onIncrement = { viewModel.incrementTasbihWidget() },
+                            onRestart = { viewModel.resetTasbihWidget() }
+                        )
+                    }
+                }
+
+                // 0b. Morning & Evening Adhkar Card Widget
+                item {
+                    val hour = uiState.now.hour
+                    val isMorning = AdhkarCardWidget.isMorningPeriod(hour)
+                    val adhkarItems = remember(isMorning) { AdhkarCardWidget.itemsForCurrentPeriod(hour) }
+                    val adhkarIdx = ((prefs.adhkarWidgetIndex % adhkarItems.size) + adhkarItems.size) % adhkarItems.size
+                    val adhkarText = adhkarItems[adhkarIdx]
+                    val footerLabel = AdhkarCardWidget.footerLabel(isMorning, isArabic)
+                    val adhkarBitmap = remember(adhkarText, footerLabel, palette) {
+                        WidgetShapeRenderer.createAdhkarCardBitmap(
+                            context = context,
+                            widthPx = 540,
+                            heightPx = 540,
+                            arabicText = adhkarText,
+                            footerLabel = footerLabel,
+                            colors = palette
+                        ).asImageBitmap()
+                    }
+                    WidgetPreviewCard(
+                        title = if (isArabic) "أذكار الصباح والمساء" else "Morning & Evening Adhkar",
+                        subtitle = if (isArabic) {
+                            "بطاقة أذكار بإطار هندسي تتبدل تلقائياً بين الصباح والمساء"
+                        } else {
+                            "Geometric M3 card that switches automatically between morning & evening"
+                        },
+                        icon = Icons.Filled.AutoAwesome,
+                        actionBadge = if (isArabic) "اضغط للذكر التالي" else "Tap to cycle dhikr",
+                        cardTestTag = "widget_preview_card_adhkar",
+                        stageBrush = stageBrush,
+                        onAddToHome = if (canPinWidget) {
+                            { requestPin(AdhkarCardWidgetReceiver::class.java) }
+                        } else null,
+                        addToHomeLabel = strings.addToHomeScreenLabel,
+                        controls = {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = footerLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                FilledTonalButton(
+                                    onClick = { viewModel.cycleAdhkarWidget() },
+                                    shape = CircleShape,
+                                    modifier = Modifier.testTag("preview_next_adhkar_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(if (isArabic) "الذكر التالي" else "Next Dhikr")
+                                }
+                            }
+                        }
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(196.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(palette.surfaceContainerColor)
+                                .clickable { viewModel.cycleAdhkarWidget() }
+                        ) {
+                            Image(
+                                bitmap = adhkarBitmap,
+                                contentDescription = footerLabel,
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+
+                // 0c. Daily Hadith Card Widget
+                item {
+                    val hadiths = AzkarRepository.dailyHadiths
+                    val hadithIdx = ((prefs.hadithWidgetIndex % hadiths.size) + hadiths.size) % hadiths.size
+                    val currentHadith = hadiths[hadithIdx]
+                    val hadithBitmap = remember(currentHadith, palette) {
+                        WidgetShapeRenderer.createHadithCardBitmap(
+                            context = context,
+                            widthPx = 540,
+                            heightPx = 540,
+                            hadithArabic = currentHadith.arabicText,
+                            sourceLabel = currentHadith.sourceAr,
+                            colors = palette
+                        ).asImageBitmap()
+                    }
+                    WidgetPreviewCard(
+                        title = if (isArabic) "حديث يومي" else "Daily Hadith",
+                        subtitle = if (isArabic) {
+                            "أحاديث صحيحة بخط عربي أصيل مع تخريج الحديث"
+                        } else {
+                            "Authentic Sahih hadiths in classical Amiri script with source"
+                        },
+                        icon = Icons.Filled.FormatQuote,
+                        actionBadge = if (isArabic) "اضغط للحديث التالي" else "Tap to cycle hadith",
+                        cardTestTag = "widget_preview_card_hadith",
+                        stageBrush = stageBrush,
+                        onAddToHome = if (canPinWidget) {
+                            { requestPin(HadithCardWidgetReceiver::class.java) }
+                        } else null,
+                        addToHomeLabel = strings.addToHomeScreenLabel,
+                        controls = {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (isArabic) currentHadith.sourceAr else currentHadith.sourceEn,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                FilledTonalButton(
+                                    onClick = { viewModel.cycleHadithWidget() },
+                                    shape = CircleShape,
+                                    modifier = Modifier.testTag("preview_next_hadith_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(if (isArabic) "الحديث التالي" else "Next Hadith")
+                                }
+                            }
+                        }
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(196.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(palette.surfaceContainerColor)
+                                .clickable { viewModel.cycleHadithWidget() }
+                        ) {
+                            Image(
+                                bitmap = hadithBitmap,
+                                contentDescription = currentHadith.sourceAr,
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+
+                // 0d. Calligraphy Prayer Strip Widget (4x2 wide with DecoType Thuluth III + Progress Bar)
+                item {
+                    WidgetPreviewCard(
+                        title = if (isArabic) "شريط الصلوات بالثلث" else "Calligraphy Prayer Strip",
+                        subtitle = if (isArabic) {
+                            "المدينة والعد التنازلي واسم الصلاة القادمة بخط الثلث مع الصلوات الخمس وشريط التقدم"
+                        } else {
+                            "City, live countdown, Thuluth prayer calligraphy, 5-prayer strip & progress bar"
+                        },
+                        icon = Icons.Filled.Mosque,
+                        actionBadge = strings.opensPrayerTimesLabel,
+                        cardTestTag = "widget_preview_card_calligraphy_prayer",
+                        stageBrush = stageBrush,
+                        onAddToHome = if (canPinWidget) {
+                            { requestPin(CalligraphyPrayerWidgetReceiver::class.java) }
+                        } else null,
+                        addToHomeLabel = strings.addToHomeScreenLabel
+                    ) {
+                        CalligraphyPrayerPreviewBox(uiState = uiState, palette = palette)
                     }
                 }
 
@@ -402,6 +691,234 @@ fun WidgetsPreviewScreen(
                     }
                 }
 
+                // 2b. Square Thuluth Weekday Tile
+                item {
+                    val sqWeekdayBmp = remember(today, palette) {
+                        WidgetShapeRenderer.createSquareThuluthWeekdayBitmap(
+                            context = context,
+                            sizePx = 520,
+                            today = today,
+                            colors = palette
+                        ).asImageBitmap()
+                    }
+                    WidgetPreviewCard(
+                        title = if (isArabic) "مربع اليوم بالثلث" else "Thuluth Weekday Tile",
+                        subtitle = if (isArabic) {
+                            "اسم اليوم بخط DecoType Thuluth III مع التاريخ الميلادي"
+                        } else {
+                            "Square M3 tile with DecoType Thuluth III weekday & date"
+                        },
+                        icon = Icons.Filled.Today,
+                        actionBadge = strings.opensPhoneCalendarLabel,
+                        cardTestTag = "widget_preview_card_thuluth_weekday_square",
+                        stageBrush = stageBrush,
+                        onAddToHome = if (canPinWidget) {
+                            { requestPin(ThuluthWeekdaySquareWidgetReceiver::class.java) }
+                        } else null,
+                        addToHomeLabel = strings.addToHomeScreenLabel
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(192.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(palette.primaryContainerColor)
+                                .padding(8.dp)
+                        ) {
+                            Image(
+                                bitmap = sqWeekdayBmp,
+                                contentDescription = "Thuluth Weekday Tile preview",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+
+                // 2c. Square Thuluth Gregorian Month + Day Tile
+                item {
+                    val sqGregBmp = remember(today, hijri, palette) {
+                        WidgetShapeRenderer.createSquareThuluthMonthDayBitmap(
+                            context = context,
+                            sizePx = 520,
+                            today = today,
+                            hijri = hijri,
+                            isHijri = false,
+                            colors = palette
+                        ).asImageBitmap()
+                    }
+                    WidgetPreviewCard(
+                        title = if (isArabic) "مربع الشهر الميلادي بالثلث" else "Thuluth Gregorian Tile",
+                        subtitle = if (isArabic) {
+                            "الشهر الميلادي بخط DecoType Thuluth III فوق رقم اليوم"
+                        } else {
+                            "Square M3 tile with DecoType Thuluth III Gregorian month & day"
+                        },
+                        icon = Icons.Filled.CalendarMonth,
+                        actionBadge = strings.opensPhoneCalendarLabel,
+                        cardTestTag = "widget_preview_card_thuluth_gregorian_square",
+                        stageBrush = stageBrush,
+                        onAddToHome = if (canPinWidget) {
+                            { requestPin(ThuluthGregorianSquareWidgetReceiver::class.java) }
+                        } else null,
+                        addToHomeLabel = strings.addToHomeScreenLabel
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(192.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(palette.primaryContainerColor)
+                                .padding(8.dp)
+                        ) {
+                            Image(
+                                bitmap = sqGregBmp,
+                                contentDescription = "Thuluth Gregorian Tile preview",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+
+                // 2d. Square Thuluth Hijri Month + Day Tile
+                item {
+                    val sqHijriBmp = remember(today, hijri, palette) {
+                        WidgetShapeRenderer.createSquareThuluthMonthDayBitmap(
+                            context = context,
+                            sizePx = 520,
+                            today = today,
+                            hijri = hijri,
+                            isHijri = true,
+                            colors = palette
+                        ).asImageBitmap()
+                    }
+                    WidgetPreviewCard(
+                        title = if (isArabic) "مربع الشهر الهجري بالثلث" else "Thuluth Hijri Tile",
+                        subtitle = if (isArabic) {
+                            "الشهر الهجري بخط DecoType Thuluth III فوق رقم اليوم"
+                        } else {
+                            "Square M3 tile with DecoType Thuluth III Hijri month & day"
+                        },
+                        icon = Icons.Filled.CalendarMonth,
+                        actionBadge = strings.opensPhoneCalendarLabel,
+                        cardTestTag = "widget_preview_card_thuluth_hijri_square",
+                        stageBrush = stageBrush,
+                        onAddToHome = if (canPinWidget) {
+                            { requestPin(ThuluthHijriSquareWidgetReceiver::class.java) }
+                        } else null,
+                        addToHomeLabel = strings.addToHomeScreenLabel
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(192.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(palette.primaryContainerColor)
+                                .padding(8.dp)
+                        ) {
+                            Image(
+                                bitmap = sqHijriBmp,
+                                contentDescription = "Thuluth Hijri Tile preview",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+
+                // 2e. Square Modern English Hijri Tile
+                item {
+                    val sqModernHijriBmp = remember(today, hijri, palette) {
+                        WidgetShapeRenderer.createSquareModernEnglishDateBitmap(
+                            context = context,
+                            sizePx = 520,
+                            today = today,
+                            hijri = hijri,
+                            isHijri = true,
+                            colors = palette
+                        ).asImageBitmap()
+                    }
+                    WidgetPreviewCard(
+                        title = if (isArabic) "مربع الهجري العصري" else "Modern Hijri Tile",
+                        subtitle = if (isArabic) {
+                            "رقم اليوم الهجري بخط عريض خلف رمز الشهر الإنجليزي الأنيق"
+                        } else {
+                            "Editorial M3 tile with condensed Hijri day & spaced serif code"
+                        },
+                        icon = Icons.Filled.CalendarMonth,
+                        actionBadge = strings.opensPhoneCalendarLabel,
+                        cardTestTag = "widget_preview_card_modern_hijri_english",
+                        stageBrush = stageBrush,
+                        onAddToHome = if (canPinWidget) {
+                            { requestPin(ModernHijriEnglishWidgetReceiver::class.java) }
+                        } else null,
+                        addToHomeLabel = strings.addToHomeScreenLabel
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(192.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(palette.surfaceContainerColor)
+                                .padding(8.dp)
+                        ) {
+                            Image(
+                                bitmap = sqModernHijriBmp,
+                                contentDescription = "Modern Hijri Tile preview",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+
+                // 2f. Square Modern English Gregorian Tile
+                item {
+                    val sqModernGregBmp = remember(today, hijri, palette) {
+                        WidgetShapeRenderer.createSquareModernEnglishDateBitmap(
+                            context = context,
+                            sizePx = 520,
+                            today = today,
+                            hijri = hijri,
+                            isHijri = false,
+                            colors = palette
+                        ).asImageBitmap()
+                    }
+                    WidgetPreviewCard(
+                        title = if (isArabic) "مربع الميلادي العصري" else "Modern Gregorian Tile",
+                        subtitle = if (isArabic) {
+                            "رقم اليوم الميلادي بخط عريض خلف رمز الشهر الإنجليزي الأنيق"
+                        } else {
+                            "Editorial M3 tile with condensed Gregorian day & spaced serif month"
+                        },
+                        icon = Icons.Filled.CalendarMonth,
+                        actionBadge = strings.opensPhoneCalendarLabel,
+                        cardTestTag = "widget_preview_card_modern_gregorian_english",
+                        stageBrush = stageBrush,
+                        onAddToHome = if (canPinWidget) {
+                            { requestPin(ModernGregorianEnglishWidgetReceiver::class.java) }
+                        } else null,
+                        addToHomeLabel = strings.addToHomeScreenLabel
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(192.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(palette.surfaceContainerColor)
+                                .padding(8.dp)
+                        ) {
+                            Image(
+                                bitmap = sqModernGregBmp,
+                                contentDescription = "Modern Gregorian Tile preview",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+
                 // 3. Calligraphy Quran Ayah Widget (M3 Scallop Pillow + Next Ayah button)
                 item {
                     val ayahBitmap = remember(currentVerse, palette) {
@@ -521,7 +1038,7 @@ fun WidgetsPreviewScreen(
                     }
                 }
 
-                // 6. Hijri Date Widget (opens Mihrab Hijri Calendar)
+                // 6. Hijri Date Widget (opens Phone Calendar)
                 item {
                     WidgetPreviewCard(
                         title = if (isArabic) "التاريخ الهجري" else "Hijri Date",
@@ -531,7 +1048,7 @@ fun WidgetsPreviewScreen(
                             "Hijri & Gregorian date card with upcoming Islamic occasion"
                         },
                         icon = Icons.Filled.CalendarMonth,
-                        actionBadge = strings.opensHijriCalendarLabel,
+                        actionBadge = strings.opensPhoneCalendarLabel,
                         cardTestTag = "widget_preview_card_hijri",
                         stageBrush = stageBrush,
                         onAddToHome = if (canPinWidget) {
@@ -751,7 +1268,7 @@ private fun WidgetPreviewCard(
                     enabled = false,
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Filled.OpenInNew,
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
@@ -802,11 +1319,13 @@ private fun NextPrayerPreviewBox(
     val secs = remainingSec % 60L
     val countdownText = String.format(Locale.ENGLISH, "%d:%02d:%02d", hours, mins, secs)
 
-    val compactTimePattern = if (prefs.use24Hour) "HH:mm" else "h:mm"
-    val compactFormatter = DateTimeFormatter.ofPattern(
-        compactTimePattern,
-        if (isArabic) Locale.forLanguageTag("ar") else Locale.ENGLISH
-    )
+    val compactFormatter = remember(prefs.use24Hour, isArabic) {
+        val compactTimePattern = if (prefs.use24Hour) "HH:mm" else "h:mm"
+        DateTimeFormatter.ofPattern(
+            compactTimePattern,
+            if (isArabic) Locale.forLanguageTag("ar") else Locale.ENGLISH
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -1158,3 +1677,240 @@ private fun DailyQuranVersePreviewBox(
         }
     }
 }
+
+@Composable
+private fun TasbihWidgetPreviewBox(
+    dhikr: TasbihWidgetDhikr,
+    count: Int,
+    goal: Int,
+    isArabic: Boolean,
+    palette: ResolvedWidgetPalette,
+    onIncrement: () -> Unit,
+    onRestart: () -> Unit
+) {
+    val watermark = remember(palette) {
+        WidgetShapeRenderer.createTasbihCornerWatermarkBitmap(360, palette).asImageBitmap()
+    }
+    val goalReached = count >= goal
+    val counterText = String.format(Locale.ENGLISH, "%03d", count)
+
+    Box(
+        modifier = Modifier
+            .size(196.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(palette.surfaceContainerColor)
+    ) {
+        Image(
+            bitmap = watermark,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = if (isArabic) dhikr.labelAr else dhikr.labelEn,
+                color = palette.onSurfaceVariantColor,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = if (goalReached) "✓ $count / $goal" else "$count / $goal",
+                color = if (goalReached) palette.primaryColor else palette.onSurfaceVariantColor,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            Text(
+                text = counterText,
+                color = if (goalReached) palette.primaryColor else palette.onPrimaryContainerColor,
+                fontSize = 44.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = RobotoMonoFamily,
+                maxLines = 1,
+                modifier = Modifier.testTag("preview_tasbih_counter_text")
+            )
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            Surface(
+                onClick = if (goalReached) onRestart else onIncrement,
+                shape = RoundedCornerShape(16.dp),
+                color = if (goalReached) palette.primaryColor else palette.primaryContainerColor,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("preview_tasbih_action_button")
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text(
+                        text = if (goalReached) {
+                            if (isArabic) "↻  إعادة" else "↻  Restart"
+                        } else {
+                            "+"
+                        },
+                        color = if (goalReached) palette.onPrimaryColor else palette.onPrimaryContainerColor,
+                        fontSize = if (goalReached) 15.sp else 28.sp,
+                        fontWeight = if (goalReached) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalligraphyPrayerPreviewBox(
+    uiState: MainUiState,
+    palette: ResolvedWidgetPalette
+) {
+    val context = LocalContext.current
+    val strings = LocalStrings.current
+    val prefs = uiState.prefs
+    val next = uiState.nextPrayerInfo
+    val remainingSec = next.remaining.seconds.coerceAtLeast(0L)
+    val hours = remainingSec / 3600L
+    val mins = (remainingSec % 3600L) / 60L
+    val secs = remainingSec % 60L
+    val countdownText = String.format(Locale.ENGLISH, "%d:%02d:%02d", hours, mins, secs)
+
+    val timeFormatter = remember(prefs.use24Hour) {
+        DateTimeFormatter.ofPattern(if (prefs.use24Hour) "HH:mm" else "hh:mm", Locale.ENGLISH)
+    }
+    val nextTimeShort = timeFormatter.format(next.nextTime)
+
+    val calligraphyBitmap = remember(next.nextPrayer, palette) {
+        WidgetShapeRenderer.createPrayerCalligraphyBitmap(
+            context = context,
+            widthPx = 440,
+            heightPx = 220,
+            prayerType = next.nextPrayer,
+            colors = palette
+        ).asImageBitmap()
+    }
+    val progressBitmap = remember(next.progress, palette) {
+        WidgetShapeRenderer.createPrayerProgressBarBitmap(
+            widthPx = 640,
+            heightPx = 14,
+            progress = next.progress,
+            colors = palette
+        ).asImageBitmap()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(palette.surfaceContainerColor)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "➤  ${prefs.cityName}",
+                    color = palette.onSurfaceVariantColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = countdownText,
+                    color = palette.onPrimaryContainerColor,
+                    fontSize = 27.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = RobotoMonoFamily,
+                    maxLines = 1
+                )
+                Text(
+                    text = nextTimeShort,
+                    color = palette.onSurfaceVariantColor,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Image(
+                bitmap = calligraphyBitmap,
+                contentDescription = WidgetShapeRenderer.prayerCalligraphyThuluthAr(next.nextPrayer),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .width(136.dp)
+                    .height(68.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            uiState.dailyPrayerTimes.obligatoryEntries.forEach { entry ->
+                val isNext = entry.type == next.nextPrayer &&
+                    entry.time.toLocalDate() == next.nextTime.toLocalDate()
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = strings.prayerName(entry.type),
+                        color = if (isNext) palette.primaryColor else palette.onSurfaceVariantColor,
+                        fontSize = 11.sp,
+                        fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = if (isNext) {
+                            Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(palette.primaryContainerColor)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        } else {
+                            Modifier.padding(horizontal = 2.dp, vertical = 3.dp)
+                        }
+                    ) {
+                        Text(
+                            text = timeFormatter.format(entry.time),
+                            color = palette.onPrimaryContainerColor,
+                            fontSize = 12.sp,
+                            fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Image(
+            bitmap = progressBitmap,
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+        )
+    }
+}
+

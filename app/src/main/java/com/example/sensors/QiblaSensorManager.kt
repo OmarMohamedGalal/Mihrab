@@ -71,6 +71,8 @@ class QiblaSensorManager(private val context: Context) {
         var smoothedCos = 1.0
         var initialized = false
         var currentAccuracy = CompassAccuracy.MEDIUM
+        var lastEmittedHeading = Float.NaN
+        var lastEmittedAccuracy: CompassAccuracy? = null
 
         fun emitHeading(rawMagneticDegrees: Float) {
             val trueNorth = ((rawMagneticDegrees + declinationDeg) % 360f + 360f) % 360f
@@ -84,10 +86,19 @@ class QiblaSensorManager(private val context: Context) {
                 smoothedSin = smoothedSin + alpha * (sin(rad) - smoothedSin)
                 smoothedCos = smoothedCos + alpha * (cos(rad) - smoothedCos)
             }
-            val smoothDeg = ((Math.toDegrees(atan2(smoothedSin, smoothedCos)) % 360.0) + 360.0) % 360.0
+            val smoothDeg = (((Math.toDegrees(atan2(smoothedSin, smoothedCos)) % 360.0) + 360.0) % 360.0).toFloat()
+            val angularDelta = if (lastEmittedHeading.isNaN()) {
+                360f
+            } else {
+                val diff = kotlin.math.abs(smoothDeg - lastEmittedHeading)
+                kotlin.math.min(diff, 360f - diff)
+            }
+            if (angularDelta < 0.35f && lastEmittedAccuracy == currentAccuracy) return
+            lastEmittedHeading = smoothDeg
+            lastEmittedAccuracy = currentAccuracy
             trySend(
                 CompassSensorState(
-                    headingDegrees = smoothDeg.toFloat(),
+                    headingDegrees = smoothDeg,
                     accuracy = currentAccuracy,
                     sensorAvailable = true,
                     usingRotationVector = usingRotationVector

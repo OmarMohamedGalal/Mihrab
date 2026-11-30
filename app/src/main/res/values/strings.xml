@@ -5,7 +5,7 @@
     <string name="widget_quran_verse_label">Daily Quran Verse</string>
     <string name="widget_quran_verse_desc">Daily Quranic ayah — tap the widget to switch to another verse</string>
     <string name="widget_hijri_date_label">Hijri Date</string>
-    <string name="widget_hijri_date_desc">Islamic Hijri &amp; Gregorian date badge — tap to open calendar</string>
+    <string name="widget_hijri_date_desc">Islamic Hijri &amp; Gregorian date badge — tap to open phone calendar</string>
     <string name="widget_qibla_circle_label">Qibla Circle</string>
     <string name="widget_qibla_circle_desc">Expressive Qibla direction circle — tap for live compass</string>
     <string name="widget_timetable_label">Prayer Timetable</string>
@@ -18,4 +18,22 @@
     <string name="widget_transparent_quran_desc">Expressive Material 3 Quranic ayah in Madina script — tap to switch verse</string>
     <string name="widget_transparent_weekday_label">Calligraphy Weekday</string>
     <string name="widget_transparent_weekday_desc">Expressive Material 3 Arabic calligraphy weekday and date</string>
+    <string name="widget_thuluth_weekday_square_label">Thuluth Weekday Tile</string>
+    <string name="widget_thuluth_weekday_square_desc">Square DecoType Thuluth III weekday with Gregorian date — tap to open phone calendar</string>
+    <string name="widget_thuluth_gregorian_square_label">Thuluth Gregorian Tile</string>
+    <string name="widget_thuluth_gregorian_square_desc">Square DecoType Thuluth III Gregorian month over faded day numeral — tap to open phone calendar</string>
+    <string name="widget_thuluth_hijri_square_label">Thuluth Hijri Tile</string>
+    <string name="widget_thuluth_hijri_square_desc">Square DecoType Thuluth III Hijri month over faded day numeral — tap to open phone calendar</string>
+    <string name="widget_modern_hijri_english_label">Modern Hijri Tile</string>
+    <string name="widget_modern_hijri_english_desc">Editorial English Hijri day &amp; month square tile — tap to open phone calendar</string>
+    <string name="widget_modern_gregorian_english_label">Modern Gregorian Tile</string>
+    <string name="widget_modern_gregorian_english_desc">Editorial English Gregorian day &amp; month square tile — tap to open phone calendar</string>
+    <string name="widget_tasbih_label">Tasbih Counter</string>
+    <string name="widget_tasbih_desc">Material 3 Tasbih counter with dhikr selection, goal tracking, and restart when reached</string>
+    <string name="widget_adhkar_card_label">Morning &amp; Evening Adhkar</string>
+    <string name="widget_adhkar_card_desc">Material 3 Adhkar card with geometric border — tap to cycle authentic remembrances</string>
+    <string name="widget_hadith_card_label">Daily Hadith</string>
+    <string name="widget_hadith_card_desc">Material 3 authentic Hadith card in classical script — tap to cycle</string>
+    <string name="widget_calligraphy_prayer_label">Calligraphy Prayer Strip</string>
+    <string name="widget_calligraphy_prayer_desc">Material 3 wide prayer strip with Thuluth calligraphy, live countdown, and progress bar</string>
 </resources>

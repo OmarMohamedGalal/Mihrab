@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -19,15 +20,26 @@ import com.example.domain.calendar.HijriCalendarEngine
 import com.example.domain.prayer.PrayerType
 import com.example.ui.theme.AppColorPalette
 import com.example.ui.theme.ThemeMode
+import com.example.widgets.AdhkarCardWidget
+import com.example.widgets.AdhkarCardWidgetReceiver
 import com.example.widgets.CalligraphyMonthWidgetReceiver
+import com.example.widgets.CalligraphyPrayerWidgetReceiver
 import com.example.widgets.CalligraphyWeekdayWidgetReceiver
 import com.example.widgets.ChangeQuranVerseAction
 import com.example.widgets.DayCardWidgetReceiver
+import com.example.widgets.HadithCardWidgetReceiver
 import com.example.widgets.HijriDateWidgetReceiver
+import com.example.widgets.ModernGregorianEnglishWidgetReceiver
+import com.example.widgets.ModernHijriEnglishWidgetReceiver
 import com.example.widgets.PrayerGlanceWidgetReceiver
 import com.example.widgets.PrayerTimetableWidgetReceiver
 import com.example.widgets.QiblaCircleWidgetReceiver
 import com.example.widgets.QuranVerseWidgetReceiver
+import com.example.widgets.TASBIH_WIDGET_DHIKRS
+import com.example.widgets.TasbihWidgetReceiver
+import com.example.widgets.ThuluthGregorianSquareWidgetReceiver
+import com.example.widgets.ThuluthHijriSquareWidgetReceiver
+import com.example.widgets.ThuluthWeekdaySquareWidgetReceiver
 import com.example.widgets.TransparentQuranVerseWidgetReceiver
 import com.example.widgets.WidgetDestinations
 import com.example.widgets.WidgetShapeRenderer
@@ -582,10 +594,87 @@ class WidgetsTest {
         assertTrue(emeraldForegroundColors.isNotEmpty() && goldDarkForegroundColors.isNotEmpty())
         assertNotEquals(emeraldForegroundColors, goldDarkForegroundColors)
 
-        // Verify all 9 widget receivers are registered in manifest
+        // Verify all 14 widget receivers (including the 5 new square calendar tiles) are registered in manifest
         assertTrue(actualClasses.contains(DayCardWidgetReceiver::class.java.name))
+        assertTrue(actualClasses.contains(ThuluthWeekdaySquareWidgetReceiver::class.java.name))
+        assertTrue(actualClasses.contains(ThuluthGregorianSquareWidgetReceiver::class.java.name))
+        assertTrue(actualClasses.contains(ThuluthHijriSquareWidgetReceiver::class.java.name))
+        assertTrue(actualClasses.contains(ModernHijriEnglishWidgetReceiver::class.java.name))
+        assertTrue(actualClasses.contains(ModernGregorianEnglishWidgetReceiver::class.java.name))
 
-        // Verify non-Hijri calendar widgets open phone's default calendar app, not Mihrab
+        // Verify Bebas Neue and Italiana font resources load cleanly with full glyph coverage
+        val bebasNeueFont = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.bebas_neue)
+        assertNotNull("Bebas Neue font resource must load", bebasNeueFont)
+        val italianaFont = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.italiana)
+        assertNotNull("Italiana font resource must load", italianaFont)
+
+        val bebasPaint = android.graphics.Paint().apply { typeface = bebasNeueFont }
+        val missingBebasDigits = ('0'..'9').filter { !bebasPaint.hasGlyph(it.toString()) }
+        assertTrue("Bebas Neue missing digits: $missingBebasDigits", missingBebasDigits.isEmpty())
+
+        val italianaPaint = android.graphics.Paint().apply { typeface = italianaFont }
+        val missingItaliana = mutableListOf<String>()
+        (1..12).flatMap { listOf(WidgetShapeRenderer.gregorianMonthShortEn(it), WidgetShapeRenderer.hijriMonthShortEn(it)) }
+            .forEach { code ->
+                code.forEach { ch ->
+                    if (!italianaPaint.hasGlyph(ch.toString())) missingItaliana += "$code:$ch"
+                }
+            }
+        assertTrue("Italiana missing glyphs in short month codes: $missingItaliana", missingItaliana.isEmpty())
+
+        // Verify DecoType Thuluth III loads cleanly and covers all 3 square Arabic calendar labels + numerals
+        val decoThuluthFont = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.decotype_thuluth_iii)
+        assertNotNull("DecoType Thuluth III font resource must load", decoThuluthFont)
+        val decoPaint = android.graphics.Paint().apply { typeface = decoThuluthFont }
+        val missingSquareThuluth = mutableListOf<String>()
+        java.time.DayOfWeek.entries.map { WidgetShapeRenderer.weekdaySquareThuluthAr(it) }
+            .plus((1..12).map { WidgetShapeRenderer.gregorianMonthSquareThuluthAr(it) })
+            .plus((1..12).map { WidgetShapeRenderer.hijriMonthSquareThuluthAr(it) })
+            .plus("٠١٢٣٤٥٦٧٨٩")
+            .forEach { label ->
+                label.forEach { ch ->
+                    if (!ch.isWhitespace() && !decoPaint.hasGlyph(ch.toString())) {
+                        missingSquareThuluth += "$label:U+%04X".format(ch.code)
+                    }
+                }
+            }
+        assertTrue("DecoType Thuluth III missing glyphs in square labels: $missingSquareThuluth", missingSquareThuluth.isEmpty())
+
+        // Render all 5 new square calendar widget bitmaps and verify non-empty pixels + palette adaptation
+        val nov29 = LocalDate.of(2026, 11, 29)
+        val hijriNov29 = HijriCalendarEngine.fromGregorian(nov29, adjustmentDays = 0)
+        val squareBitmaps = listOf(
+            WidgetShapeRenderer.createSquareThuluthWeekdayBitmap(context, 480, nov29, emeraldLightPalette),
+            WidgetShapeRenderer.createSquareThuluthMonthDayBitmap(context, 480, nov29, hijriNov29, isHijri = false, colors = emeraldLightPalette),
+            WidgetShapeRenderer.createSquareThuluthMonthDayBitmap(context, 480, nov29, hijriNov29, isHijri = true, colors = emeraldLightPalette),
+            WidgetShapeRenderer.createSquareModernEnglishDateBitmap(context, 480, nov29, hijriNov29, isHijri = true, colors = goldDarkPalette),
+            WidgetShapeRenderer.createSquareModernEnglishDateBitmap(context, 480, nov29, hijriNov29, isHijri = false, colors = goldDarkPalette)
+        )
+        squareBitmaps.forEachIndexed { idx, bmp ->
+            assertEquals(480, bmp.width)
+            assertEquals(480, bmp.height)
+            var drawnPixels = 0
+            for (y in 0 until bmp.height step 4) {
+                for (x in 0 until bmp.width step 4) {
+                    if (Color.alpha(bmp.getPixel(x, y)) > 20) drawnPixels++
+                }
+            }
+            assertTrue("Square widget style #$idx must render visible pixels, got $drawnPixels", drawnPixels > 120)
+        }
+
+        val modernLightBmp = WidgetShapeRenderer.createSquareModernEnglishDateBitmap(
+            context, 480, nov29, hijriNov29, isHijri = false, colors = emeraldLightPalette
+        )
+        val modernDarkBmp = squareBitmaps[4]
+        var modernPaletteDiff = 0
+        for (y in 0 until modernLightBmp.height step 4) {
+            for (x in 0 until modernLightBmp.width step 4) {
+                if (modernLightBmp.getPixel(x, y) != modernDarkBmp.getPixel(x, y)) modernPaletteDiff++
+            }
+        }
+        assertTrue("Modern square widget must adapt colors across Light/Dark palettes", modernPaletteDiff > 100)
+
+        // Verify all calendar widgets open phone's default calendar app, not Mihrab
         val phoneCalIntent = WidgetDestinations.openPhoneCalendarIntent(context)
         assertNotEquals(MainActivity::class.java.name, phoneCalIntent.component?.className)
         assertTrue(
@@ -594,7 +683,7 @@ class WidgetsTest {
                 phoneCalIntent.action == Intent.ACTION_VIEW
         )
 
-        // Verify Hijri Date widget intent still targets Mihrab's in-app Hijri calendar
+        // Verify in-app calendar route still resolves cleanly if invoked directly
         val hijriIntent = WidgetDestinations.openAppIntent(context, WidgetDestinations.CALENDAR)
         assertEquals(WidgetDestinations.CALENDAR, hijriIntent.getStringExtra(WidgetDestinations.EXTRA_WIDGET_DESTINATION))
     }
@@ -654,8 +743,17 @@ class WidgetsTest {
             }
             assertTrue(runBlocking { store.preferencesFlow.first().monthWidgetShowBottomDate })
 
-            // Scroll to verify all remaining widget cards exist in preview list
+            // Scroll to verify all remaining widget cards (including the 4 new companion widgets & 5 square calendar tiles) exist in preview list
             listOf(
+                "widget_preview_card_tasbih",
+                "widget_preview_card_adhkar",
+                "widget_preview_card_hadith",
+                "widget_preview_card_calligraphy_prayer",
+                "widget_preview_card_thuluth_weekday_square",
+                "widget_preview_card_thuluth_gregorian_square",
+                "widget_preview_card_thuluth_hijri_square",
+                "widget_preview_card_modern_hijri_english",
+                "widget_preview_card_modern_gregorian_english",
                 "widget_preview_card_calligraphy_quran",
                 "widget_preview_card_next_prayer",
                 "widget_preview_card_timetable",
@@ -674,5 +772,219 @@ class WidgetsTest {
             store.updateMonthWidgetShowBottomDate(true)
             store.updateWeekdayWidgetShowBottomDate(true)
         }
+    }
+
+    @Test
+    fun companionWidgetsRegisterRenderAndSupportTasbihDhikrGoalAndRestart(): Unit = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val app = context.applicationContext as MihrabApplication
+        val store = app.container.preferencesDataStore
+        val pm = context.packageManager
+        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
+            `package` = context.packageName
+        }
+        val actualClasses = pm.queryBroadcastReceivers(intent, PackageManager.GET_META_DATA)
+            .map { it.activityInfo.name }
+            .toSet()
+
+        assertTrue(actualClasses.contains(TasbihWidgetReceiver::class.java.name))
+        assertTrue(actualClasses.contains(AdhkarCardWidgetReceiver::class.java.name))
+        assertTrue(actualClasses.contains(HadithCardWidgetReceiver::class.java.name))
+        assertTrue(actualClasses.contains(CalligraphyPrayerWidgetReceiver::class.java.name))
+
+        // Verify Tasbih dhikr selection, goal persistence, increment capping at goal, and restart back to 0
+        store.updateTasbihWidgetDhikr(2, resetCount = true)
+        store.updateTasbihWidgetGoal(2)
+        var prefs = store.preferencesFlow.first()
+        assertEquals(2, prefs.tasbihWidgetDhikrIndex)
+        assertEquals(2, prefs.tasbihWidgetGoal)
+        assertEquals(0, prefs.tasbihWidgetCount)
+
+        assertEquals(1, store.incrementTasbihWidgetCount())
+        assertEquals(2, store.incrementTasbihWidgetCount())
+        // Reached goal -> stays at goal until Restart
+        assertEquals(2, store.incrementTasbihWidgetCount())
+        store.resetTasbihWidgetCount()
+        assertEquals(0, store.preferencesFlow.first().tasbihWidgetCount)
+
+        // Cycle dhikr advances cleanly and resets count
+        val nextDhikr = store.cycleTasbihWidgetDhikr(TASBIH_WIDGET_DHIKRS.size)
+        assertEquals(3 % TASBIH_WIDGET_DHIKRS.size, nextDhikr)
+
+        // Restore default Tasbih preferences
+        store.updateTasbihWidgetDhikr(0, resetCount = true)
+        store.updateTasbihWidgetGoal(33)
+
+        // Verify Adhkar morning/evening period items & Hadith pool
+        assertTrue(AdhkarCardWidget.isMorningPeriod(8))
+        assertFalse(AdhkarCardWidget.isMorningPeriod(19))
+        val morningItems = AdhkarCardWidget.itemsForCurrentPeriod(8)
+        val eveningItems = AdhkarCardWidget.itemsForCurrentPeriod(19)
+        assertTrue(morningItems.size >= 3)
+        assertTrue(eveningItems.size >= 3)
+        assertTrue(AzkarRepository.dailyHadiths.size >= 6)
+
+        // Verify DecoType Thuluth III covers all prayer calligraphy labels
+        val decoFont = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.decotype_thuluth_iii)
+        assertNotNull(decoFont)
+        val decoPaint = android.graphics.Paint().apply { typeface = decoFont }
+        val missingPrayerGlyphs = mutableListOf<String>()
+        PrayerType.entries.forEach { pType ->
+            val label = WidgetShapeRenderer.prayerCalligraphyThuluthAr(pType)
+            label.forEach { ch ->
+                if (!ch.isWhitespace() && !decoPaint.hasGlyph(ch.toString())) {
+                    missingPrayerGlyphs += "$label:U+%04X".format(ch.code)
+                }
+            }
+        }
+        assertTrue("DecoType Thuluth III missing glyphs in prayer names: $missingPrayerGlyphs", missingPrayerGlyphs.isEmpty())
+
+        // Verify all 4 new widget renderers produce visible non-empty bitmaps
+        val darkPalette = WidgetThemeResolver.resolve(
+            context,
+            UserPreferences(themeMode = ThemeMode.DARK, dynamicColor = false, palette = AppColorPalette.TWILIGHT_PLUM)
+        )
+        val lightPalette = WidgetThemeResolver.resolve(
+            context,
+            UserPreferences(themeMode = ThemeMode.LIGHT, dynamicColor = false, palette = AppColorPalette.OASIS_EMERALD)
+        )
+
+        val bitmaps = listOf(
+            WidgetShapeRenderer.createTasbihCornerWatermarkBitmap(360, darkPalette),
+            WidgetShapeRenderer.createAdhkarCardBitmap(
+                context = context,
+                widthPx = 540,
+                heightPx = 540,
+                arabicText = eveningItems.first(),
+                footerLabel = "Evening Adhkar",
+                colors = lightPalette
+            ),
+            WidgetShapeRenderer.createHadithCardBitmap(
+                context = context,
+                widthPx = 540,
+                heightPx = 540,
+                hadithArabic = AzkarRepository.dailyHadiths.first().arabicText,
+                sourceLabel = AzkarRepository.dailyHadiths.first().sourceAr,
+                colors = lightPalette
+            ),
+            WidgetShapeRenderer.createPrayerCalligraphyBitmap(
+                context = context,
+                widthPx = 440,
+                heightPx = 220,
+                prayerType = PrayerType.FAJR,
+                colors = darkPalette
+            ),
+            WidgetShapeRenderer.createPrayerProgressBarBitmap(
+                widthPx = 640,
+                heightPx = 14,
+                progress = 0.48f,
+                colors = darkPalette
+            )
+        )
+        bitmaps.forEachIndexed { idx, bmp ->
+            var drawn = 0
+            for (y in 0 until bmp.height step 4) {
+                for (x in 0 until bmp.width step 4) {
+                    if (Color.alpha(bmp.getPixel(x, y)) > 12) drawn++
+                }
+            }
+            assertTrue("Companion widget bitmap #$idx must draw visible pixels, got $drawn", drawn > 40)
+        }
+
+        WidgetUpdater.updateAll(app)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp")
+    fun tasbihWidgetPreviewAllowsSelectingDhikrGoalAndShowsRestartOnGoal() {
+        val app = ApplicationProvider.getApplicationContext<MihrabApplication>()
+        val store = app.container.preferencesDataStore
+        runBlocking {
+            store.updateTasbihWidgetDhikr(0, resetCount = true)
+            store.updateTasbihWidgetGoal(2)
+        }
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("nav_settings").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_widgets_button").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("widgets_preview_list")
+                .performScrollToNode(hasTestTag("preview_tasbih_action_button"))
+            composeRule.waitForIdle()
+
+            // Tap + twice to reach goal (2), verify 001 then Restart appears, then tap Restart to reset to 000
+            composeRule.onNodeWithTag("preview_tasbih_action_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag("preview_tasbih_counter_text") and
+                        androidx.compose.ui.test.hasText("001")
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("preview_tasbih_action_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag("preview_tasbih_action_button") and
+                        androidx.compose.ui.test.hasText("Restart", substring = true)
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // Tap Restart -> returns to 000
+            composeRule.onNodeWithTag("preview_tasbih_action_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag("preview_tasbih_counter_text") and
+                        androidx.compose.ui.test.hasText("000")
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // Select another dhikr and goal preset via chips
+            composeRule.onNodeWithTag("tasbih_dhikr_chip_1").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag("tasbih_dhikr_chip_1") and androidx.compose.ui.test.isSelected()
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("tasbih_goal_chip_99").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag("tasbih_goal_chip_99") and androidx.compose.ui.test.isSelected()
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+            val finalPrefs = runBlocking { store.preferencesFlow.first() }
+            assertEquals(1, finalPrefs.tasbihWidgetDhikrIndex)
+            assertEquals(99, finalPrefs.tasbihWidgetGoal)
+        }
+
+        runBlocking {
+            store.updateTasbihWidgetDhikr(0, resetCount = true)
+            store.updateTasbihWidgetGoal(33)
+        }
+    }
+
+    @Test
+    fun firstLaunchLanguageDetectsPhoneLocaleArabicOrEnglish() {
+        assertEquals(
+            com.example.core.i18n.AppLanguage.ARABIC,
+            com.example.data.preferences.defaultSystemLanguage(java.util.Locale.forLanguageTag("ar"))
+        )
+        assertEquals(
+            com.example.core.i18n.AppLanguage.ARABIC,
+            com.example.data.preferences.defaultSystemLanguage(java.util.Locale.forLanguageTag("ar-EG"))
+        )
+        assertEquals(
+            com.example.core.i18n.AppLanguage.ARABIC,
+            com.example.data.preferences.defaultSystemLanguage(java.util.Locale.forLanguageTag("ar-SA"))
+        )
+        assertEquals(
+            com.example.core.i18n.AppLanguage.ENGLISH,
+            com.example.data.preferences.defaultSystemLanguage(java.util.Locale.US)
+        )
+        assertEquals(
+            com.example.core.i18n.AppLanguage.ENGLISH,
+            com.example.data.preferences.defaultSystemLanguage(java.util.Locale.FRENCH)
+        )
     }
 }

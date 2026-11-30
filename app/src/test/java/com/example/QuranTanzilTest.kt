@@ -87,7 +87,25 @@ class QuranTanzilTest {
                 }
                 assertTrue("Azkar ${item.id} must have positive repeatTarget", item.repeatTarget >= 1)
             }
+            val normalizedTexts = items.map { item ->
+                item.arabicText
+                    .replace(Regex("[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\u0640]"), "")
+                    .replace(Regex("[إأآٱ]"), "ا")
+                    .replace("ى", "ي")
+                    .replace("ة", "ه")
+                    .replace(Regex("[()﴿﴾\\[\\]«»\"*.,،؛:؟!?\\-\\s۝•٠-٩0-9]"), "")
+            }
+            assertEquals(
+                "Duplicate normalized Arabic texts found in $category",
+                normalizedTexts.size,
+                normalizedTexts.distinct().size
+            )
         }
+        assertEquals(
+            "Duplicate Azkar IDs found",
+            AzkarRepository.azkarItems.size,
+            AzkarRepository.azkarItems.map { it.id }.distinct().size
+        )
     }
 
     @Test

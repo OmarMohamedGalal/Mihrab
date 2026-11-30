@@ -449,9 +449,16 @@ object WidgetShapeRenderer {
         return bitmap
     }
 
+    private val typefaceCache = java.util.concurrent.ConcurrentHashMap<Int, Typeface>()
+
     private fun loadTypeface(context: Context, @FontRes fontRes: Int, fallbackStyle: Int = Typeface.NORMAL): Typeface {
+        typefaceCache[fontRes]?.let { return it }
         val loaded = runCatching { ResourcesCompat.getFont(context, fontRes) }.getOrNull()
-        return loaded ?: Typeface.create(Typeface.DEFAULT, fallbackStyle)
+        if (loaded != null) {
+            typefaceCache.putIfAbsent(fontRes, loaded)
+            return loaded
+        }
+        return Typeface.create(Typeface.DEFAULT, fallbackStyle)
     }
 
     internal fun gregorianMonthPlainAr(month: Int): String = when (month) {
@@ -1127,6 +1134,706 @@ object WidgetShapeRenderer {
 
         return bitmap
     }
+
+    internal fun weekdaySquareThuluthAr(day: DayOfWeek): String = when (day) {
+        DayOfWeek.SATURDAY -> "السَّبْتُ"
+        DayOfWeek.SUNDAY -> "الأَحَدُ"
+        DayOfWeek.MONDAY -> "الاثْنَيْنُ"
+        DayOfWeek.TUESDAY -> "الثُّلَاثَاءُ"
+        DayOfWeek.WEDNESDAY -> "الأَرْبِعَاءُ"
+        DayOfWeek.THURSDAY -> "الخَمِيسُ"
+        DayOfWeek.FRIDAY -> "الجُمُعَةُ"
+    }
+
+    internal fun gregorianMonthSquareThuluthAr(month: Int): String = when (month) {
+        1 -> "يَنَايِر"
+        2 -> "فِبْرَايِر"
+        3 -> "مَارِس"
+        4 -> "أَبْرِيل"
+        5 -> "مَايُو"
+        6 -> "يُونْيُو"
+        7 -> "يُولْيُو"
+        8 -> "أَغُسْطُس"
+        9 -> "سِبْتَمْبِر"
+        10 -> "أُكْتُوبَر"
+        11 -> "نُوفَمْبِر"
+        else -> "دِيسَمْبِر"
+    }
+
+    internal fun hijriMonthSquareThuluthAr(month: Int): String = when (month) {
+        1 -> "مُحَرَّم"
+        2 -> "صَفَر"
+        3 -> "رَبِيع أَوَّل"
+        4 -> "رَبِيع آخِر"
+        5 -> "جُمَادَى أُولَى"
+        6 -> "جُمَادَى آخِرَة"
+        7 -> "رَجَب"
+        8 -> "شَعْبَان"
+        9 -> "رَمَضَان"
+        10 -> "شَوَّال"
+        11 -> "ذُو القَعْدَة"
+        else -> "ذُو الحِجَّة"
+    }
+
+    internal fun gregorianMonthShortEn(month: Int): String = when (month) {
+        1 -> "JAN"
+        2 -> "FEB"
+        3 -> "MAR"
+        4 -> "APR"
+        5 -> "MAY"
+        6 -> "JUN"
+        7 -> "JUL"
+        8 -> "AUG"
+        9 -> "SEP"
+        10 -> "OCT"
+        11 -> "NOV"
+        else -> "DEC"
+    }
+
+    internal fun hijriMonthShortEn(month: Int): String = when (month) {
+        1 -> "MUH"
+        2 -> "SAF"
+        3 -> "RB1"
+        4 -> "RB2"
+        5 -> "JM1"
+        6 -> "JM2"
+        7 -> "RAJ"
+        8 -> "SHA"
+        9 -> "RAM"
+        10 -> "SHW"
+        11 -> "DQD"
+        else -> "DHJ"
+    }
+
+    private fun fitSingleLineBounds(
+        text: String,
+        paint: TextPaint,
+        maxWidth: Float,
+        maxHeight: Float,
+        initialSize: Float
+    ): Rect {
+        var size = initialSize.coerceAtLeast(14f)
+        paint.textSize = size
+        val bounds = Rect()
+        paint.getTextBounds(text, 0, text.length, bounds)
+
+        if (bounds.height() > maxHeight && bounds.height() > 0) {
+            size *= (maxHeight / bounds.height().toFloat())
+            paint.textSize = size
+            paint.getTextBounds(text, 0, text.length, bounds)
+        }
+        val measuredW = max(paint.measureText(text), bounds.width().toFloat())
+        if (measuredW > maxWidth && measuredW > 0f) {
+            size *= (maxWidth / measuredW)
+            paint.textSize = size
+            paint.getTextBounds(text, 0, text.length, bounds)
+        }
+        // Grow up slightly if text is much smaller than both bounds (e.g. short words like "رجب" or "الأحد")
+        val afterW = max(paint.measureText(text), bounds.width().toFloat())
+        val afterH = bounds.height().toFloat()
+        if (afterW > 0f && afterH > 0f) {
+            val scaleUp = min(maxWidth / afterW, maxHeight / afterH)
+            if (scaleUp > 1.02f) {
+                paint.textSize = size * scaleUp
+                paint.getTextBounds(text, 0, text.length, bounds)
+            }
+        }
+        return bounds
+    }
+
+    /**
+     * Square Style 1: Compact Dima Thuluth Arabic weekday centered above clean day + month line (e.g. "الأَحَدُ" / "29 نوفمبر").
+     */
+    fun createSquareThuluthWeekdayBitmap(
+        context: Context,
+        sizePx: Int,
+        today: LocalDate,
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
+    ): Bitmap {
+        val s = sizePx.coerceIn(200, 900)
+        val bitmap = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val calliTypeface = loadTypeface(context, R.font.decotype_thuluth_iii)
+        val subTypeface = loadTypeface(context, R.font.noto_sans_arabic)
+
+        val weekdayText = weekdaySquareThuluthAr(today.dayOfWeek)
+        val subText = "${today.dayOfMonth} ${gregorianMonthPlainAr(today.monthValue)}"
+
+        val calliPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = calliTypeface
+            color = colors.onPrimaryContainer
+            textAlign = Paint.Align.CENTER
+            style = Paint.Style.FILL
+        }
+        val calliBounds = fitSingleLineBounds(
+            text = weekdayText,
+            paint = calliPaint,
+            maxWidth = s * 0.78f,
+            maxHeight = s * 0.39f,
+            initialSize = s * 0.38f
+        )
+
+        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = subTypeface
+            color = colorWithAlpha(colors.onPrimaryContainer, 0xEA)
+            textAlign = Paint.Align.CENTER
+            style = Paint.Style.FILL
+        }
+        val subBounds = fitSingleLineBounds(
+            text = subText,
+            paint = subPaint,
+            maxWidth = s * 0.58f,
+            maxHeight = s * 0.092f,
+            initialSize = s * 0.098f
+        )
+
+        val gapPx = s * 0.088f
+        val calliH = calliBounds.height().toFloat().coerceAtLeast(s * 0.24f)
+        val subH = subBounds.height().toFloat().coerceAtLeast(s * 0.06f)
+        val totalH = calliH + gapPx + subH
+
+        val cx = s * 0.5f
+        val stackTop = (s - totalH) * 0.5f
+        val calliBaselineY = stackTop - calliBounds.top
+        val calliVisualBottom = calliBaselineY + calliBounds.bottom
+        val subBaselineY = calliVisualBottom + gapPx - subBounds.top
+
+        canvas.drawText(weekdayText, cx, calliBaselineY, calliPaint)
+        canvas.drawText(subText, cx, subBaselineY, subPaint)
+        return bitmap
+    }
+
+    /**
+     * Square Styles 2 & 3: Oversized faded Arabic-Indic day numeral in Dima Thuluth behind
+     * crisp centered Gregorian or Hijri month calligraphy in Dima Thuluth.
+     */
+    fun createSquareThuluthMonthDayBitmap(
+        context: Context,
+        sizePx: Int,
+        today: LocalDate,
+        hijri: HijriDate,
+        isHijri: Boolean,
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
+    ): Bitmap {
+        val s = sizePx.coerceIn(200, 900)
+        val bitmap = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val calliTypeface = loadTypeface(context, R.font.decotype_thuluth_iii)
+        val dayDigits = toArabicIndicDigits(if (isHijri) "${hijri.day}" else "${today.dayOfMonth}")
+        val monthText = if (isHijri) {
+            hijriMonthSquareThuluthAr(hijri.month)
+        } else {
+            gregorianMonthSquareThuluthAr(today.monthValue)
+        }
+
+        val cx = s * 0.5f
+        val cy = s * 0.5f
+
+        // Oversized faded background day numeral (~74% card height, rising above & fading below month calligraphy)
+        val digitsPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = calliTypeface
+            textAlign = Paint.Align.CENTER
+            style = Paint.Style.FILL
+            textScaleX = 0.96f
+        }
+        val digitsBounds = fitSingleLineBounds(
+            text = dayDigits,
+            paint = digitsPaint,
+            maxWidth = s * 0.88f,
+            maxHeight = s * 0.74f,
+            initialSize = s * 0.78f
+        )
+        val digitsBaselineY = cy - (digitsBounds.top + digitsBounds.bottom) * 0.5f
+        val digitsTopY = digitsBaselineY + digitsBounds.top
+        val digitsBottomY = digitsBaselineY + digitsBounds.bottom
+        val fadeBase = colors.onPrimaryContainer
+        digitsPaint.shader = LinearGradient(
+            0f,
+            digitsTopY,
+            0f,
+            digitsBottomY,
+            intArrayOf(
+                colorWithAlpha(fadeBase, 0x5E),
+                colorWithAlpha(fadeBase, 0x44),
+                colorWithAlpha(fadeBase, 0x18),
+                colorWithAlpha(fadeBase, 0x00)
+            ),
+            floatArrayOf(0f, 0.48f, 0.84f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawText(dayDigits, cx, digitsBaselineY, digitsPaint)
+
+        // Crisp foreground Dima Thuluth month name centered across the middle
+        val monthPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = calliTypeface
+            color = colors.onPrimaryContainer
+            textAlign = Paint.Align.CENTER
+            style = Paint.Style.FILL
+        }
+        val monthBounds = fitSingleLineBounds(
+            text = monthText,
+            paint = monthPaint,
+            maxWidth = s * 0.84f,
+            maxHeight = s * 0.44f,
+            initialSize = s * 0.40f
+        )
+        val monthBaselineY = cy - (monthBounds.top + monthBounds.bottom) * 0.5f
+        canvas.drawText(monthText, cx, monthBaselineY, monthPaint)
+
+        return bitmap
+    }
+
+    /**
+     * Square Styles 4 & 5: Oversized tall condensed Bebas Neue day numeral fading downward behind
+     * wide-spaced high-contrast Italiana serif 3-letter month/Hijri code (e.g. "19 / J M 2", "29 / N O V").
+     */
+    fun createSquareModernEnglishDateBitmap(
+        context: Context,
+        sizePx: Int,
+        today: LocalDate,
+        hijri: HijriDate,
+        isHijri: Boolean,
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
+    ): Bitmap {
+        val s = sizePx.coerceIn(200, 900)
+        val bitmap = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val numTypeface = loadTypeface(context, R.font.bebas_neue, Typeface.BOLD)
+        val serifTypeface = loadTypeface(context, R.font.italiana, Typeface.NORMAL)
+
+        val dayText = String.format(java.util.Locale.ENGLISH, "%02d", if (isHijri) hijri.day else today.dayOfMonth)
+        val monthCode = if (isHijri) {
+            hijriMonthShortEn(hijri.month)
+        } else {
+            gregorianMonthShortEn(today.monthValue)
+        }
+
+        val cx = s * 0.5f
+        val cy = s * 0.5f
+
+        // Giant Bebas Neue background numeral (~88% height, fading gracefully to bottom)
+        val numPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = numTypeface
+            textAlign = Paint.Align.CENTER
+            style = Paint.Style.FILL
+        }
+        val numBounds = fitSingleLineBounds(
+            text = dayText,
+            paint = numPaint,
+            maxWidth = s * 0.90f,
+            maxHeight = s * 0.88f,
+            initialSize = s * 0.98f
+        )
+        val numBaselineY = cy - (numBounds.top + numBounds.bottom) * 0.5f
+        val numTopY = numBaselineY + numBounds.top
+        val numBottomY = numBaselineY + numBounds.bottom
+        val numBaseColor = if (colors.isDark) colors.onSurfaceVariant else colors.primary
+        numPaint.shader = LinearGradient(
+            0f,
+            numTopY,
+            0f,
+            numBottomY,
+            intArrayOf(
+                colorWithAlpha(numBaseColor, 0x6A),
+                colorWithAlpha(numBaseColor, 0x4C),
+                colorWithAlpha(numBaseColor, 0x1A),
+                colorWithAlpha(numBaseColor, 0x03)
+            ),
+            floatArrayOf(0f, 0.48f, 0.84f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawText(dayText, cx, numBaselineY, numPaint)
+
+        // Wide-spaced Italiana serif 3-char month code centered dead-middle with subtle vertical sheen
+        val serifPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = serifTypeface
+            textAlign = Paint.Align.CENTER
+            style = Paint.Style.FILL
+        }
+        val probeBounds = fitSingleLineBounds(
+            text = "M",
+            paint = serifPaint,
+            maxWidth = s * 0.25f,
+            maxHeight = s * 0.19f,
+            initialSize = s * 0.24f
+        )
+        val letterBaselineY = cy - (probeBounds.top + probeBounds.bottom) * 0.5f
+        val letterTopY = letterBaselineY + probeBounds.top
+        val letterBottomY = letterBaselineY + probeBounds.bottom
+        serifPaint.shader = LinearGradient(
+            0f,
+            letterTopY,
+            0f,
+            letterBottomY,
+            intArrayOf(
+                colorWithAlpha(colors.onPrimaryContainer, 0xFF),
+                colorWithAlpha(colors.onPrimaryContainer, 0xF2),
+                colorWithAlpha(colors.onPrimaryContainer, 0xD4)
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        val chars = monthCode.toList()
+        if (chars.size == 3) {
+            val baseSize = serifPaint.textSize
+            val glyphStrs = chars.map { it.toString() }
+            val glyphBounds = glyphStrs.map { ch ->
+                val r = Rect()
+                serifPaint.textSize = if (ch[0].isDigit()) baseSize * 1.14f else baseSize
+                serifPaint.getTextBounds(ch, 0, 1, r)
+                r
+            }
+            val widths = glyphBounds.map { it.width().toFloat().coerceAtLeast(s * 0.08f) }
+            val targetSpan = s * 0.72f
+            val totalGlyphW = widths.sum()
+            val gap = ((targetSpan - totalGlyphW) / 2f).coerceAtLeast(s * 0.07f)
+            val actualSpan = totalGlyphW + gap * 2f
+            var cursorX = cx - actualSpan * 0.5f
+
+            glyphStrs.forEachIndexed { idx, ch ->
+                serifPaint.textSize = if (ch[0].isDigit()) baseSize * 1.14f else baseSize
+                val r = glyphBounds[idx]
+                val glyphCenterX = cursorX + widths[idx] * 0.5f
+                val glyphBaselineY = cy - (r.top + r.bottom) * 0.5f
+                canvas.drawText(ch, glyphCenterX, glyphBaselineY, serifPaint)
+                cursorX += widths[idx] + gap
+            }
+        } else {
+            canvas.drawText(monthCode, cx, letterBaselineY, serifPaint)
+        }
+
+        return bitmap
+    }
+
+    /**
+     * Subtle top-left 8-point Rub el Hizb geometric watermark for the Tasbih M3 card.
+     */
+    fun createTasbihCornerWatermarkBitmap(
+        sizePx: Int,
+        colors: ResolvedWidgetPalette
+    ): Bitmap {
+        val s = sizePx.coerceIn(140, 640)
+        val bitmap = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colorWithAlpha(colors.onPrimaryContainer, if (colors.isDark) 0x16 else 0x14)
+            style = Paint.Style.STROKE
+            strokeWidth = s * 0.042f
+            strokeJoin = Paint.Join.ROUND
+        }
+        val cx = s * 0.14f
+        val cy = s * 0.14f
+        val half = s * 0.25f
+
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.drawRect(-half, -half, half, half, strokePaint)
+        canvas.rotate(45f)
+        canvas.drawRect(-half, -half, half, half, strokePaint)
+        val innerHalf = half * 0.56f
+        val innerPaint = Paint(strokePaint).apply { strokeWidth = s * 0.024f }
+        canvas.drawRect(-innerHalf, -innerHalf, innerHalf, innerHalf, innerPaint)
+        canvas.rotate(-45f)
+        canvas.drawRect(-innerHalf, -innerHalf, innerHalf, innerHalf, innerPaint)
+        canvas.restore()
+
+        return bitmap
+    }
+
+    /**
+     * Morning / Evening Adhkar square card foreground: delicate geometric Islamic vertical border
+     * strip along the left edge, centered classical Amiri Arabic dhikr, and framed footer label.
+     */
+    fun createAdhkarCardBitmap(
+        context: Context,
+        widthPx: Int,
+        heightPx: Int,
+        arabicText: String,
+        footerLabel: String,
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
+    ): Bitmap {
+        val w = widthPx.coerceIn(220, 900)
+        val h = heightPx.coerceIn(220, 900)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        // Left geometric Islamic vertical border ribbon
+        val stripW = w * 0.175f
+        val tileSize = stripW
+        val tileCount = ((h / tileSize).toInt() + 2).coerceAtLeast(4)
+        val geoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colorWithAlpha(colors.primary, if (colors.isDark) 0x3A else 0x30)
+            style = Paint.Style.STROKE
+            strokeWidth = max(1.8f, w * 0.0065f)
+            strokeJoin = Paint.Join.MITER
+        }
+        val geoFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colorWithAlpha(colors.primary, if (colors.isDark) 0x1A else 0x16)
+            style = Paint.Style.FILL
+        }
+        canvas.save()
+        canvas.clipRect(0f, 0f, stripW, h.toFloat())
+        canvas.drawRect(0f, 0f, stripW, h.toFloat(), geoFill)
+        for (row in 0 until tileCount) {
+            val tcx = stripW * 0.5f
+            val tcy = row * tileSize + tileSize * 0.5f
+            val r = tileSize * 0.36f
+            canvas.save()
+            canvas.translate(tcx, tcy)
+            canvas.drawRect(-r, -r, r, r, geoPaint)
+            canvas.rotate(45f)
+            canvas.drawRect(-r, -r, r, r, geoPaint)
+            canvas.drawCircle(0f, 0f, r * 0.34f, geoPaint)
+            canvas.restore()
+            canvas.drawLine(0f, row * tileSize, stripW, row * tileSize, geoPaint)
+        }
+        canvas.drawLine(stripW - geoPaint.strokeWidth * 0.5f, 0f, stripW - geoPaint.strokeWidth * 0.5f, h.toFloat(), geoPaint)
+        canvas.restore()
+
+        val arabicTypeface = loadTypeface(context, R.font.amiri)
+        val footerTypeface = loadTypeface(context, R.font.noto_sans_arabic)
+
+        val contentLeft = stripW + w * 0.055f
+        val contentRight = w - w * 0.06f
+        val contentW = (contentRight - contentLeft).toInt().coerceAtLeast(100)
+        val contentCenterX = (contentLeft + contentRight) * 0.5f
+
+        val footerY = h * 0.875f
+        val maxBodyH = h * 0.67f
+        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = arabicTypeface
+            color = colors.onPrimaryContainer
+            style = Paint.Style.FILL
+        }
+        var fontSize = (h * 0.112f).coerceAtLeast(16f)
+        var layout: StaticLayout
+        var attempts = 0
+        while (true) {
+            bodyPaint.textSize = fontSize
+            layout = StaticLayout.Builder.obtain(arabicText, 0, arabicText.length, bodyPaint, contentW)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setIncludePad(false)
+                .setLineSpacing(0f, 1.24f)
+                .build()
+            if ((layout.height <= maxBodyH && layout.lineCount <= 6) || fontSize <= 13f || attempts >= 14) {
+                break
+            }
+            fontSize *= 0.89f
+            attempts++
+        }
+
+        val bodyTop = ((footerY - h * 0.09f) - layout.height).coerceAtLeast(h * 0.08f) * 0.5f + h * 0.04f
+        canvas.save()
+        canvas.translate(contentLeft, bodyTop)
+        layout.draw(canvas)
+        canvas.restore()
+
+        drawFramedCardFooter(
+            canvas = canvas,
+            centerX = contentCenterX,
+            centerY = footerY,
+            maxWidth = contentW.toFloat(),
+            label = footerLabel,
+            textSize = (h * 0.052f).coerceIn(13f, 30f),
+            typeface = footerTypeface,
+            color = colorWithAlpha(colors.onSurfaceVariant, 0xCC)
+        )
+
+        return bitmap
+    }
+
+    /**
+     * Daily Hadith square card foreground: centered classical Arabic hadith in Amiri script
+     * with clean horizontal-rule source attribution below.
+     */
+    fun createHadithCardBitmap(
+        context: Context,
+        widthPx: Int,
+        heightPx: Int,
+        hadithArabic: String,
+        sourceLabel: String,
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
+    ): Bitmap {
+        val w = widthPx.coerceIn(220, 900)
+        val h = heightPx.coerceIn(220, 900)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val arabicTypeface = loadTypeface(context, R.font.amiri)
+        val footerTypeface = loadTypeface(context, R.font.noto_sans_arabic)
+
+        val contentPadX = w * 0.095f
+        val contentW = (w - contentPadX * 2f).toInt().coerceAtLeast(110)
+        val cx = w * 0.5f
+        val footerY = h * 0.845f
+        val maxBodyH = h * 0.60f
+
+        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = arabicTypeface
+            color = colors.onPrimaryContainer
+            style = Paint.Style.FILL
+        }
+        var fontSize = (h * 0.118f).coerceAtLeast(16f)
+        var layout: StaticLayout
+        var attempts = 0
+        while (true) {
+            bodyPaint.textSize = fontSize
+            layout = StaticLayout.Builder.obtain(hadithArabic, 0, hadithArabic.length, bodyPaint, contentW)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setIncludePad(false)
+                .setLineSpacing(0f, 1.28f)
+                .build()
+            if ((layout.height <= maxBodyH && layout.lineCount <= 5) || fontSize <= 13f || attempts >= 14) {
+                break
+            }
+            fontSize *= 0.89f
+            attempts++
+        }
+
+        val bodyAreaBottom = footerY - h * 0.08f
+        val bodyTop = ((bodyAreaBottom - layout.height) * 0.54f).coerceAtLeast(h * 0.08f)
+        canvas.save()
+        canvas.translate(contentPadX, bodyTop)
+        layout.draw(canvas)
+        canvas.restore()
+
+        drawFramedCardFooter(
+            canvas = canvas,
+            centerX = cx,
+            centerY = footerY,
+            maxWidth = contentW.toFloat(),
+            label = sourceLabel,
+            textSize = (h * 0.056f).coerceIn(13f, 32f),
+            typeface = footerTypeface,
+            color = colorWithAlpha(colors.onSurfaceVariant, 0xCC)
+        )
+
+        return bitmap
+    }
+
+    private fun drawFramedCardFooter(
+        canvas: Canvas,
+        centerX: Float,
+        centerY: Float,
+        maxWidth: Float,
+        label: String,
+        textSize: Float,
+        typeface: Typeface,
+        color: Int
+    ) {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.typeface = typeface
+            this.color = color
+            this.textSize = textSize
+            textAlign = Paint.Align.CENTER
+        }
+        val bounds = Rect()
+        paint.getTextBounds(label, 0, label.length, bounds)
+        val textW = max(paint.measureText(label), bounds.width().toFloat())
+        if (textW > maxWidth * 0.72f && textW > 0f) {
+            paint.textSize *= (maxWidth * 0.72f / textW)
+            paint.getTextBounds(label, 0, label.length, bounds)
+        }
+        val finalW = max(paint.measureText(label), bounds.width().toFloat())
+        val baselineY = centerY - (bounds.top + bounds.bottom) * 0.5f
+        canvas.drawText(label, centerX, baselineY, paint)
+
+        val dashLen = min(maxWidth * 0.11f, ((maxWidth - finalW) * 0.34f)).coerceAtLeast(10f)
+        val dashGap = max(10f, textSize * 0.65f)
+        val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = colorWithAlpha(color, 0x90)
+            strokeWidth = max(1.6f, textSize * 0.09f)
+            strokeCap = Paint.Cap.ROUND
+        }
+        val leftEnd = centerX - finalW * 0.5f - dashGap
+        val rightStart = centerX + finalW * 0.5f + dashGap
+        canvas.drawLine(leftEnd - dashLen, centerY, leftEnd, centerY, rulePaint)
+        canvas.drawLine(rightStart, centerY, rightStart + dashLen, centerY, rulePaint)
+    }
+
+    internal fun prayerCalligraphyThuluthAr(type: PrayerType): String = when (type) {
+        PrayerType.FAJR -> "الفَجْر"
+        PrayerType.SUNRISE -> "الشُّرُوق"
+        PrayerType.DHUHR -> "الظُّهْر"
+        PrayerType.ASR -> "العَصْر"
+        PrayerType.MAGHRIB -> "المَغْرِب"
+        PrayerType.ISHA -> "العِشَاء"
+    }
+
+    /**
+     * Sweeping DecoType Thuluth III Arabic calligraphy of the next prayer name
+     * for the top-right quadrant of the Calligraphy Prayer Strip widget.
+     */
+    fun createPrayerCalligraphyBitmap(
+        context: Context,
+        widthPx: Int,
+        heightPx: Int,
+        prayerType: PrayerType,
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
+    ): Bitmap {
+        val w = widthPx.coerceIn(180, 900)
+        val h = heightPx.coerceIn(90, 480)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val calliTypeface = loadTypeface(context, R.font.decotype_thuluth_iii)
+        val label = prayerCalligraphyThuluthAr(prayerType)
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = calliTypeface
+            color = colors.onPrimaryContainer
+            textAlign = Paint.Align.CENTER
+            style = Paint.Style.FILL
+        }
+        val bounds = fitSingleLineBounds(
+            text = label,
+            paint = paint,
+            maxWidth = w * 0.90f,
+            maxHeight = h * 0.84f,
+            initialSize = h * 0.72f
+        )
+        val baselineY = h * 0.5f - (bounds.top + bounds.bottom) * 0.5f
+        canvas.drawText(label, w * 0.5f, baselineY, paint)
+        return bitmap
+    }
+
+    /**
+     * Sleek Material 3 horizontal progress bar for elapsed time between previous and next prayer.
+     */
+    fun createPrayerProgressBarBitmap(
+        widthPx: Int,
+        heightPx: Int,
+        progress: Float,
+        colors: ResolvedWidgetPalette
+    ): Bitmap {
+        val w = widthPx.coerceIn(120, 1000)
+        val h = heightPx.coerceIn(8, 40)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val radius = h * 0.5f
+
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.primaryContainer
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, trackPaint)
+
+        val clamped = progress.coerceIn(0.04f, 1f)
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.primary
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(
+            RectF(0f, 0f, max(h.toFloat(), w * clamped), h.toFloat()),
+            radius,
+            radius,
+            fillPaint
+        )
+        return bitmap
+    }
 }
 
 object WidgetUpdater {
@@ -1167,6 +1874,42 @@ object WidgetUpdater {
         runCatching {
             val w = CalligraphyWeekdayWidget()
             manager.getGlanceIds(CalligraphyWeekdayWidget::class.java).forEach { w.update(context, it) }
+        }
+        runCatching {
+            val w = ThuluthWeekdaySquareWidget()
+            manager.getGlanceIds(ThuluthWeekdaySquareWidget::class.java).forEach { w.update(context, it) }
+        }
+        runCatching {
+            val w = ThuluthGregorianSquareWidget()
+            manager.getGlanceIds(ThuluthGregorianSquareWidget::class.java).forEach { w.update(context, it) }
+        }
+        runCatching {
+            val w = ThuluthHijriSquareWidget()
+            manager.getGlanceIds(ThuluthHijriSquareWidget::class.java).forEach { w.update(context, it) }
+        }
+        runCatching {
+            val w = ModernHijriEnglishWidget()
+            manager.getGlanceIds(ModernHijriEnglishWidget::class.java).forEach { w.update(context, it) }
+        }
+        runCatching {
+            val w = ModernGregorianEnglishWidget()
+            manager.getGlanceIds(ModernGregorianEnglishWidget::class.java).forEach { w.update(context, it) }
+        }
+        runCatching {
+            val w = TasbihWidget()
+            manager.getGlanceIds(TasbihWidget::class.java).forEach { w.update(context, it) }
+        }
+        runCatching {
+            val w = AdhkarCardWidget()
+            manager.getGlanceIds(AdhkarCardWidget::class.java).forEach { w.update(context, it) }
+        }
+        runCatching {
+            val w = HadithCardWidget()
+            manager.getGlanceIds(HadithCardWidget::class.java).forEach { w.update(context, it) }
+        }
+        runCatching {
+            val w = CalligraphyPrayerWidget()
+            manager.getGlanceIds(CalligraphyPrayerWidget::class.java).forEach { w.update(context, it) }
         }
     }
 }

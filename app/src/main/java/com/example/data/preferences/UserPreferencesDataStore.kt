@@ -20,8 +20,25 @@ import com.example.ui.theme.AppColorPalette
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.util.Locale
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "mihrab_prefs")
+
+fun defaultSystemLanguage(locale: Locale = Locale.getDefault()): AppLanguage {
+    val lang = locale.language.orEmpty()
+    return if (lang.equals("ar", ignoreCase = true) || lang.startsWith("ar", ignoreCase = true)) {
+        AppLanguage.ARABIC
+    } else {
+        AppLanguage.ENGLISH
+    }
+}
+
+fun resolveContextLocale(context: Context): Locale {
+    return runCatching {
+        val locales = context.resources.configuration.locales
+        if (!locales.isEmpty) locales[0] else Locale.getDefault()
+    }.getOrElse { Locale.getDefault() }
+}
 
 enum class AdhanSoundStyle(val displayNameEn: String, val displayNameAr: String) {
     MAQAM_HIJAZ("Default Phone Notification Sound", "نغمة إشعارات الهاتف الافتراضية"),
@@ -38,7 +55,7 @@ data class UserPreferences(
     val dynamicColor: Boolean = defaultDynamicColorEnabled(),
     val amoledDark: Boolean = false,
     val palette: AppColorPalette = AppColorPalette.TWILIGHT_PLUM,
-    val language: AppLanguage = AppLanguage.ENGLISH,
+    val language: AppLanguage = defaultSystemLanguage(),
     val calculationMethod: CalculationMethod = CalculationMethod.MWL,
     val asrMethod: AsrMethod = AsrMethod.STANDARD,
     val highLatitudeRule: HighLatitudeRule = HighLatitudeRule.MIDDLE_OF_NIGHT,
@@ -72,7 +89,12 @@ data class UserPreferences(
     val tasbeehDailyGoal: Int = 100,
     val quranWidgetVerseIndex: Int = 0,
     val monthWidgetShowBottomDate: Boolean = true,
-    val weekdayWidgetShowBottomDate: Boolean = true
+    val weekdayWidgetShowBottomDate: Boolean = true,
+    val tasbihWidgetDhikrIndex: Int = 0,
+    val tasbihWidgetGoal: Int = 33,
+    val tasbihWidgetCount: Int = 0,
+    val adhkarWidgetIndex: Int = 0,
+    val hadithWidgetIndex: Int = 0
 ) {
     fun isPrayerNotificationEnabled(type: PrayerType): Boolean = when (type) {
         PrayerType.FAJR -> notifyFajr
@@ -131,6 +153,11 @@ class UserPreferencesDataStore(private val context: Context) {
         val QURAN_WIDGET_VERSE_INDEX = intPreferencesKey("quran_widget_verse_index")
         val MONTH_WIDGET_SHOW_BOTTOM_DATE = booleanPreferencesKey("month_widget_show_bottom_date")
         val WEEKDAY_WIDGET_SHOW_BOTTOM_DATE = booleanPreferencesKey("weekday_widget_show_bottom_date")
+        val TASBIH_WIDGET_DHIKR_INDEX = intPreferencesKey("tasbih_widget_dhikr_index")
+        val TASBIH_WIDGET_GOAL = intPreferencesKey("tasbih_widget_goal")
+        val TASBIH_WIDGET_COUNT = intPreferencesKey("tasbih_widget_count")
+        val ADHKAR_WIDGET_INDEX = intPreferencesKey("adhkar_widget_index")
+        val HADITH_WIDGET_INDEX = intPreferencesKey("hadith_widget_index")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { p ->
@@ -139,7 +166,7 @@ class UserPreferencesDataStore(private val context: Context) {
             dynamicColor = p[Keys.DYNAMIC_COLOR] ?: defaultDynamicColorEnabled(),
             amoledDark = p[Keys.AMOLED_DARK] ?: false,
             palette = enumOrDefault(p[Keys.PALETTE], AppColorPalette.TWILIGHT_PLUM),
-            language = enumOrDefault(p[Keys.LANGUAGE], AppLanguage.ENGLISH),
+            language = enumOrDefault(p[Keys.LANGUAGE], defaultSystemLanguage(resolveContextLocale(context))),
             calculationMethod = enumOrDefault(p[Keys.CALC_METHOD], CalculationMethod.MWL),
             asrMethod = enumOrDefault(p[Keys.ASR_METHOD], AsrMethod.STANDARD),
             highLatitudeRule = enumOrDefault(p[Keys.HIGH_LAT], HighLatitudeRule.MIDDLE_OF_NIGHT),
@@ -180,7 +207,12 @@ class UserPreferencesDataStore(private val context: Context) {
             tasbeehDailyGoal = p[Keys.TASBEEH_GOAL] ?: 100,
             quranWidgetVerseIndex = p[Keys.QURAN_WIDGET_VERSE_INDEX] ?: 0,
             monthWidgetShowBottomDate = p[Keys.MONTH_WIDGET_SHOW_BOTTOM_DATE] ?: true,
-            weekdayWidgetShowBottomDate = p[Keys.WEEKDAY_WIDGET_SHOW_BOTTOM_DATE] ?: true
+            weekdayWidgetShowBottomDate = p[Keys.WEEKDAY_WIDGET_SHOW_BOTTOM_DATE] ?: true,
+            tasbihWidgetDhikrIndex = (p[Keys.TASBIH_WIDGET_DHIKR_INDEX] ?: 0).coerceAtLeast(0),
+            tasbihWidgetGoal = (p[Keys.TASBIH_WIDGET_GOAL] ?: 33).coerceIn(1, 10000),
+            tasbihWidgetCount = (p[Keys.TASBIH_WIDGET_COUNT] ?: 0).coerceAtLeast(0),
+            adhkarWidgetIndex = (p[Keys.ADHKAR_WIDGET_INDEX] ?: 0).coerceAtLeast(0),
+            hadithWidgetIndex = (p[Keys.HADITH_WIDGET_INDEX] ?: 0).coerceAtLeast(0)
         )
     }
 
@@ -241,6 +273,66 @@ class UserPreferencesDataStore(private val context: Context) {
             prefs[Keys.WEEKDAY_WIDGET_SHOW_BOTTOM_DATE] = nextValue
         }
         return nextValue
+    }
+
+    suspend fun updateTasbihWidgetDhikr(index: Int, resetCount: Boolean = true) = edit { prefs ->
+        prefs[Keys.TASBIH_WIDGET_DHIKR_INDEX] = index.coerceAtLeast(0)
+        if (resetCount) prefs[Keys.TASBIH_WIDGET_COUNT] = 0
+    }
+
+    suspend fun updateTasbihWidgetGoal(goal: Int) = edit { prefs ->
+        val safeGoal = goal.coerceIn(1, 10000)
+        prefs[Keys.TASBIH_WIDGET_GOAL] = safeGoal
+        val current = prefs[Keys.TASBIH_WIDGET_COUNT] ?: 0
+        if (current > safeGoal) {
+            prefs[Keys.TASBIH_WIDGET_COUNT] = 0
+        }
+    }
+
+    suspend fun incrementTasbihWidgetCount(): Int {
+        var updated = 0
+        edit { prefs ->
+            val goal = (prefs[Keys.TASBIH_WIDGET_GOAL] ?: 33).coerceIn(1, 10000)
+            val current = (prefs[Keys.TASBIH_WIDGET_COUNT] ?: 0).coerceAtLeast(0)
+            updated = if (current < goal) current + 1 else goal
+            prefs[Keys.TASBIH_WIDGET_COUNT] = updated
+        }
+        return updated
+    }
+
+    suspend fun resetTasbihWidgetCount() = edit { prefs ->
+        prefs[Keys.TASBIH_WIDGET_COUNT] = 0
+    }
+
+    suspend fun cycleTasbihWidgetDhikr(total: Int): Int {
+        var nextIdx = 0
+        edit { prefs ->
+            val current = (prefs[Keys.TASBIH_WIDGET_DHIKR_INDEX] ?: 0).coerceAtLeast(0)
+            nextIdx = if (total > 0) (current + 1) % total else 0
+            prefs[Keys.TASBIH_WIDGET_DHIKR_INDEX] = nextIdx
+            prefs[Keys.TASBIH_WIDGET_COUNT] = 0
+        }
+        return nextIdx
+    }
+
+    suspend fun cycleAdhkarWidgetIndex(total: Int): Int {
+        var nextIdx = 0
+        edit { prefs ->
+            val current = (prefs[Keys.ADHKAR_WIDGET_INDEX] ?: 0).coerceAtLeast(0)
+            nextIdx = if (total > 0) (current + 1) % total else 0
+            prefs[Keys.ADHKAR_WIDGET_INDEX] = nextIdx
+        }
+        return nextIdx
+    }
+
+    suspend fun cycleHadithWidgetIndex(total: Int): Int {
+        var nextIdx = 0
+        edit { prefs ->
+            val current = (prefs[Keys.HADITH_WIDGET_INDEX] ?: 0).coerceAtLeast(0)
+            nextIdx = if (total > 0) (current + 1) % total else 0
+            prefs[Keys.HADITH_WIDGET_INDEX] = nextIdx
+        }
+        return nextIdx
     }
 
     suspend fun updateLastRead(surah: Int, ayah: Int) = edit {
