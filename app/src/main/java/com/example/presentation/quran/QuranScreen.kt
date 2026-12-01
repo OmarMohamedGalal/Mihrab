@@ -113,6 +113,12 @@ fun QuranScreen(
     }
 
     val isReaderOpen = uiState.selectedSurahNumber != null || uiState.selectedMushafPage != null
+    var lastReaderSurah by remember { mutableStateOf<Int?>(null) }
+    var lastReaderPage by remember { mutableStateOf<Int?>(null) }
+    if (isReaderOpen) {
+        lastReaderSurah = uiState.selectedSurahNumber
+        lastReaderPage = uiState.selectedMushafPage
+    }
     val audio = uiState.audioState
     val showPersistentAudioBar = (quranMode == 0 || isReaderOpen) &&
         audio.surahNumber > 0 &&
@@ -130,8 +136,8 @@ fun QuranScreen(
             ) { readerOpen ->
             if (readerOpen) {
                 TanzilSurahReaderView(
-                    surahNumber = uiState.selectedSurahNumber,
-                    mushafPage = uiState.selectedMushafPage,
+                    surahNumber = if (isReaderOpen) uiState.selectedSurahNumber else lastReaderSurah,
+                    mushafPage = if (isReaderOpen) uiState.selectedMushafPage else lastReaderPage,
                     uiState = uiState,
                     viewModel = viewModel,
                     onBack = { viewModel.closeSurahReader() }
@@ -510,13 +516,16 @@ private fun QuranBrowserView(
                     0 -> {
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(bottom = 84.dp)
+                            contentPadding = PaddingValues(bottom = 84.dp),
+                            modifier = Modifier.testTag("quran_surahs_list")
                         ) {
                             // Continue Reading Hero Card
                             item {
                                 val resumePage = uiState.prefs.lastReadPage.coerceIn(1, QuranMetadata.TOTAL_MUSHAF_PAGES)
                                 val pageSurah = remember(resumePage, uiState.prefs.lastReadSurah) {
-                                    QuranMetadata.surahsOnPage(resumePage).firstOrNull()
+                                    val surahsOnPage = QuranMetadata.surahsOnPage(resumePage)
+                                    surahsOnPage.firstOrNull { it.number == uiState.prefs.lastReadSurah }
+                                        ?: surahsOnPage.firstOrNull()
                                         ?: QuranMetadata.surahByNumber(uiState.prefs.lastReadSurah)
                                 }
                                 val resumeJuz = remember(resumePage) { QuranMetadata.juzForPage(resumePage).number }
@@ -525,7 +534,12 @@ private fun QuranBrowserView(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { viewModel.openMushafPage(resumePage) }
+                                        .clickable {
+                                            viewModel.openMushafPage(
+                                                pageNumber = resumePage,
+                                                preferredSurahNumber = pageSurah.number
+                                            )
+                                        }
                                         .testTag("continue_reading_card")
                                 ) {
                                     Row(
@@ -637,7 +651,12 @@ private fun QuranBrowserView(
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { viewModel.openMushafPage(surah.startPage) }
+                                        .clickable {
+                                            viewModel.openMushafPage(
+                                                pageNumber = surah.startPage,
+                                                preferredSurahNumber = surah.number
+                                            )
+                                        }
                                         .testTag("surah_item_${surah.number}")
                                 ) {
                                     Row(

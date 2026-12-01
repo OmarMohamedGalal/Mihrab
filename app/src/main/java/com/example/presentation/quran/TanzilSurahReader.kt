@@ -103,6 +103,8 @@ import com.example.data.quran.QuranMetadata
 import com.example.data.quran.QuranRecitersCatalog
 import com.example.data.quran.QuranScriptFormatter
 import com.example.ui.theme.NotoSansArabicFamily
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,8 +116,6 @@ fun TanzilSurahReaderView(
     viewModel: QuranViewModel,
     onBack: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
-
     val strings = LocalStrings.current
     val isArabic = strings.language == AppLanguage.ARABIC
     val prefs = uiState.prefs
@@ -139,9 +139,10 @@ fun TanzilSurahReaderView(
 
     // Sync HorizontalPager target when caller opens a Surah or Mushaf Page
     LaunchedEffect(mushafPage, surahNumber) {
+        if (mushafPage == null && surahNumber == null) return@LaunchedEffect
         val target = (
             mushafPage
-                ?: QuranMetadata.surahByNumber(surahNumber ?: 1).startPage
+                ?: QuranMetadata.surahByNumber(surahNumber!!).startPage
             ).coerceIn(1, QuranMetadata.TOTAL_MUSHAF_PAGES) - 1
         if (pagerState.currentPage != target) {
             pagerState.scrollToPage(target)
@@ -154,9 +155,21 @@ fun TanzilSurahReaderView(
         }
     }
 
-    val displayedSurahMeta = remember(currentBookPage, surahNumber) {
-        QuranMetadata.surahsOnPage(currentBookPage).firstOrNull()
-            ?: QuranMetadata.surahByNumber(surahNumber ?: 1)
+    val handleBack = {
+        val visiblePage = (pagerState.currentPage + 1).coerceIn(1, QuranMetadata.TOTAL_MUSHAF_PAGES)
+        if (visiblePage != initialBookPage) {
+            viewModel.onMushafPageViewed(visiblePage)
+        }
+        onBack()
+    }
+    BackHandler(onBack = handleBack)
+
+    val displayedSurahMeta = remember(currentBookPage, surahNumber, prefs.lastReadSurah) {
+        val onPage = QuranMetadata.surahsOnPage(currentBookPage)
+        val activeSurah = surahNumber ?: prefs.lastReadSurah
+        onPage.firstOrNull { it.number == activeSurah }
+            ?: onPage.firstOrNull()
+            ?: QuranMetadata.surahByNumber(activeSurah)
     }
     val displayedJuz = remember(currentBookPage) { QuranMetadata.juzForPage(currentBookPage) }
     val displayedHizb = remember(currentBookPage) { QuranScriptFormatter.hizbForPage(currentBookPage) }
@@ -180,10 +193,12 @@ fun TanzilSurahReaderView(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
 
-    // Persist last-read Mushaf page only after the HorizontalPager settles on a page,
-    // keeping active swipe gestures 100% free of DataStore writes and state emissions.
+    // Persist last-read Mushaf page whenever the HorizontalPager settles on a new page,
+    // dropping the initial settled emission so caller-selected Surah on shared pages stays intact.
     LaunchedEffect(pagerState) {
         androidx.compose.runtime.snapshotFlow { pagerState.settledPage }
+            .distinctUntilChanged()
+            .drop(1)
             .collect { settledIdx ->
                 selectedAyah = null
                 viewModel.onMushafPageViewed(settledIdx + 1)
@@ -196,10 +211,10 @@ fun TanzilSurahReaderView(
         }
     }
 
-    val navigateToBookPage: (Int) -> Unit = remember(pagerState, viewModel, scope) {
-        { targetPage: Int ->
+    val navigateToBookPage: (Int, Int?) -> Unit = remember(pagerState, viewModel, scope) {
+        { targetPage: Int, preferredSurah: Int? ->
             val clamped = targetPage.coerceIn(1, QuranMetadata.TOTAL_MUSHAF_PAGES)
-            viewModel.ensurePageLinesLoaded(clamped)
+            viewModel.onMushafPageViewed(clamped, preferredSurah)
             scope.launch {
                 pagerState.animateScrollToPage(clamped - 1)
             }
@@ -334,7 +349,7 @@ fun TanzilSurahReaderView(
                     },
                     navigationIcon = {
                         IconButton(
-                            onClick = onBack,
+                            onClick = handleBack,
                             modifier = Modifier.testTag("surah_back_button")
                         ) {
                             Icon(
@@ -511,7 +526,7 @@ fun TanzilSurahReaderView(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         FilledTonalButton(
-                            onClick = { navigateToBookPage(currentBookPage - 1) },
+                            onClick = { navigateToBookPage(currentBookPage - 1, null) },
                             enabled = currentBookPage > 1,
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -532,7 +547,7 @@ fun TanzilSurahReaderView(
                             value = sliderPagePos,
                             onValueChange = { sliderPagePos = it },
                             onValueChangeFinished = {
-                                navigateToBookPage(sliderPagePos.toInt().coerceIn(1, 604))
+                                navigateToBookPage(sliderPagePos.toInt().coerceIn(1, 604), null)
                             },
                             valueRange = 1f..604f,
                             colors = SliderDefaults.colors(
@@ -543,7 +558,7 @@ fun TanzilSurahReaderView(
                         )
 
                         FilledTonalButton(
-                            onClick = { navigateToBookPage(currentBookPage + 1) },
+                            onClick = { navigateToBookPage(currentBookPage + 1, null) },
                             enabled = currentBookPage < QuranMetadata.TOTAL_MUSHAF_PAGES,
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -621,7 +636,7 @@ fun TanzilSurahReaderView(
                                 .clickable {
                                     viewModel.togglePageRead(currentBookPage)
                                     if (!isCurrentMarked && currentBookPage < 604) {
-                                        navigateToBookPage(currentBookPage + 1)
+                                        navigateToBookPage(currentBookPage + 1, null)
                                     }
                                 }
                                 .testTag("khatmah_complete_and_next_button")
@@ -929,10 +944,10 @@ fun TanzilSurahReaderView(
             currentPageNumber = currentBookPage,
             strings = strings,
             onSelectSurah = { s ->
-                navigateToBookPage(QuranMetadata.surahByNumber(s).startPage)
+                navigateToBookPage(QuranMetadata.surahByNumber(s).startPage, s)
             },
             onSelectPage = { p ->
-                navigateToBookPage(p)
+                navigateToBookPage(p, null)
             },
             onDismiss = { showSurahPicker = false }
         )

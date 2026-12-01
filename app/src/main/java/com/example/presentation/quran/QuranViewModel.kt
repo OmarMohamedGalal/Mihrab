@@ -196,7 +196,9 @@ class QuranViewModel(private val container: AppContainer) : ViewModel() {
     private data class OptimisticPrefOverrides(
         val quranMushafMode: Boolean? = null,
         val quranSimpleScript: Boolean? = null,
-        val showTranslation: Boolean? = null
+        val showTranslation: Boolean? = null,
+        val lastReadPage: Int? = null,
+        val lastReadSurah: Int? = null
     )
 
     private data class ReaderAppearanceState(
@@ -272,7 +274,9 @@ class QuranViewModel(private val container: AppContainer) : ViewModel() {
         val prefs = rawPrefs.copy(
             quranMushafMode = true,
             quranSimpleScript = false,
-            showTranslation = false
+            showTranslation = false,
+            lastReadPage = appearance.prefOverrides.lastReadPage ?: rawPrefs.lastReadPage,
+            lastReadSurah = appearance.prefOverrides.lastReadSurah ?: rawPrefs.lastReadSurah
         )
         val effectiveTheme = appearance.readingTheme
         QuranUiState(
@@ -365,6 +369,9 @@ class QuranViewModel(private val container: AppContainer) : ViewModel() {
         selectedSurah.value = surahNumber
         surahLoadError.value = null
         requestedJumpAyah.value = if (ayahNumber > 1) (surahNumber to ayahNumber) else null
+        optimisticPrefOverrides.update {
+            it.copy(lastReadPage = startPage, lastReadSurah = surahNumber)
+        }
         ensurePageLinesLoaded(startPage)
         viewModelScope.launch {
             container.preferencesDataStore.updateLastReadPage(startPage, surahNumber, ayahNumber)
@@ -375,6 +382,9 @@ class QuranViewModel(private val container: AppContainer) : ViewModel() {
                 val targetVerse = list.firstOrNull { it.ayahNumber == ayahNumber }
                 val targetPage = targetVerse?.pageNumber ?: startPage
                 ensurePageLinesLoaded(targetPage)
+                optimisticPrefOverrides.update {
+                    it.copy(lastReadPage = targetPage, lastReadSurah = surahNumber)
+                }
                 container.preferencesDataStore.updateLastReadPage(targetPage, surahNumber, ayahNumber)
                 if (targetVerse != null && ayahNumber > 1) {
                     loadTafsirForVerse(targetVerse)
@@ -386,13 +396,24 @@ class QuranViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun openMushafPage(pageNumber: Int, focusAyah: Pair<Int, Int>? = null) {
+    fun openMushafPage(
+        pageNumber: Int,
+        focusAyah: Pair<Int, Int>? = null,
+        preferredSurahNumber: Int? = null
+    ) {
         val clamped = pageNumber.coerceIn(1, QuranMetadata.TOTAL_MUSHAF_PAGES)
-        val primarySurah = QuranMetadata.surahsOnPage(clamped).firstOrNull()?.number ?: 1
+        val surahsOnPage = QuranMetadata.surahsOnPage(clamped)
+        val primarySurah = focusAyah?.first
+            ?: preferredSurahNumber?.takeIf { pref -> surahsOnPage.any { it.number == pref } }
+            ?: surahsOnPage.firstOrNull()?.number
+            ?: 1
         selectedSurah.value = null
         selectedMushafPage.value = clamped
         surahLoadError.value = null
         requestedJumpAyah.value = focusAyah
+        optimisticPrefOverrides.update {
+            it.copy(lastReadPage = clamped, lastReadSurah = primarySurah)
+        }
         ensurePageLinesLoaded(clamped)
         viewModelScope.launch {
             container.preferencesDataStore.updateLastReadPage(clamped, primarySurah, focusAyah?.second ?: 1)
@@ -407,6 +428,9 @@ class QuranViewModel(private val container: AppContainer) : ViewModel() {
                 list.firstOrNull { it.surahNumber == s && it.ayahNumber == a }
             } ?: list.firstOrNull()
             if (targetVerse != null) {
+                optimisticPrefOverrides.update {
+                    it.copy(lastReadPage = clamped, lastReadSurah = targetVerse.surahNumber)
+                }
                 container.preferencesDataStore.updateLastReadPage(clamped, targetVerse.surahNumber, targetVerse.ayahNumber)
                 if (focusAyah != null) {
                     loadTafsirForVerse(targetVerse)
@@ -416,13 +440,22 @@ class QuranViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun onMushafPageViewed(pageNumber: Int) {
+    fun onMushafPageViewed(pageNumber: Int, preferredSurahNumber: Int? = null) {
         val clamped = pageNumber.coerceIn(1, QuranMetadata.TOTAL_MUSHAF_PAGES)
         ensurePageLinesLoaded(clamped)
         val currentPrefs = uiState.value.prefs
-        val primarySurah = QuranMetadata.surahsOnPage(clamped).firstOrNull()?.number ?: 1
+        val surahsOnPage = QuranMetadata.surahsOnPage(clamped)
+        val primarySurah = preferredSurahNumber?.takeIf { pref -> surahsOnPage.any { it.number == pref } }
+            ?: currentPrefs.lastReadSurah.takeIf {
+                currentPrefs.lastReadPage == clamped && surahsOnPage.any { s -> s.number == it }
+            }
+            ?: surahsOnPage.firstOrNull()?.number
+            ?: 1
         if (currentPrefs.lastReadPage == clamped && currentPrefs.lastReadSurah == primarySurah) {
             return
+        }
+        optimisticPrefOverrides.update {
+            it.copy(lastReadPage = clamped, lastReadSurah = primarySurah)
         }
         viewModelScope.launch {
             container.preferencesDataStore.updateLastReadPage(clamped, primarySurah, 1)

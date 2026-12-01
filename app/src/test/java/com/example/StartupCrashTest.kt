@@ -211,4 +211,34 @@ class StartupCrashTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("choose_favorites_button").assertExists()
     }
+
+    @Test
+    fun continueReadingPreservesAndResumesLastSurahAndPage() {
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_quran").performClick()
+        composeRule.waitForIdle()
+
+        // Open Surah 18 (Al-Kahf, page 293) from the Surahs list
+        composeRule.onNodeWithTag("quran_tab_surahs").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("quran_surahs_list")
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("surah_item_18"))
+        composeRule.onNodeWithTag("surah_item_18").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mushaf_page_card_293").assertExists()
+
+        // Reveal reader toolbar, advance to page 294, then press Back
+        composeRule.onNodeWithTag("reader_metadata_overlay").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("next_mushaf_page_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mushaf_page_card_294").assertExists()
+        composeRule.onNodeWithTag("surah_back_button").performClick()
+        composeRule.waitForIdle()
+
+        // Continue Reading card should remain on Al-Kahf page 294 and resume directly to page 294
+        composeRule.onNodeWithTag("continue_reading_card").assertExists().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mushaf_page_card_294").assertExists()
+    }
 }
