@@ -1,7 +1,9 @@
 package com.example.presentation.quran
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -12,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -108,6 +111,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalStrings
@@ -116,11 +120,13 @@ import com.example.data.quran.QuranRecitersCatalog
 import com.example.data.quran.QuranScriptFormatter
 import com.example.data.quran.ReciterOption
 import com.example.data.quran.SurahMeta
+import com.example.services.AudioPlaybackProgress
 import com.example.services.QuranAudioState
 import com.example.ui.theme.AmiriFamily
 import com.example.ui.theme.EmeraldAligned
 import com.example.ui.theme.NotoSansArabicFamily
 import com.example.ui.theme.RobotoMonoFamily
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
@@ -362,7 +368,15 @@ fun QuranListenView(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                when (activeTab) {
+                AnimatedContent(
+                    targetState = activeTab,
+                    transitionSpec = {
+                        fadeIn(tween(170, easing = FastOutSlowInEasing)) togetherWith
+                            fadeOut(tween(130, easing = FastOutSlowInEasing))
+                    },
+                    label = "quran_listen_tab_content"
+                ) { tab ->
+                when (tab) {
                 0 -> {
                     SurahTrackList(
                         surahs = filteredSurahs,
@@ -519,6 +533,7 @@ fun QuranListenView(
                 }
             }
             }
+            }
 
             // Docked Bottom Mini-Player Pill (matching Image 1 bottom pill without overlapping list buttons)
             ExpressiveMiniPlayerPill(
@@ -548,14 +563,21 @@ fun QuranListenView(
         // Full-Screen Now Playing Sheet / Overlay (matching Image 1 right screen & Image 2)
         AnimatedVisibility(
             visible = showFullPlayer,
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+            enter = slideInVertically(
+                animationSpec = tween(durationMillis = 190, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                initialOffsetY = { it / 4 }
+            ) + fadeIn(animationSpec = tween(durationMillis = 150)),
+            exit = slideOutVertically(
+                animationSpec = tween(durationMillis = 160, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                targetOffsetY = { it / 4 }
+            ) + fadeOut(animationSpec = tween(durationMillis = 130))
         ) {
             BackHandler { showFullPlayer = false }
             ExpressiveFullNowPlayingScreen(
                 surah = activeSurahMeta,
                 reciter = activeReciterMeta,
                 audio = audio,
+                audioProgressFlow = viewModel.audioProgress,
                 isArabic = isArabic,
                 onCollapse = { showFullPlayer = false },
                 onOpenReciterPicker = {
@@ -591,8 +613,14 @@ fun QuranListenView(
 
         AnimatedVisibility(
             visible = showSelectFavoritesDialog,
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+            enter = slideInVertically(
+                animationSpec = tween(durationMillis = 190, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                initialOffsetY = { it / 4 }
+            ) + fadeIn(animationSpec = tween(durationMillis = 150)),
+            exit = slideOutVertically(
+                animationSpec = tween(durationMillis = 160, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                targetOffsetY = { it / 4 }
+            ) + fadeOut(animationSpec = tween(durationMillis = 130))
         ) {
             BackHandler { showSelectFavoritesDialog = false }
             SelectFavoriteSurahsDialog(
@@ -1044,6 +1072,7 @@ private fun ExpressiveFullNowPlayingScreen(
     surah: SurahMeta,
     reciter: ReciterOption,
     audio: QuranAudioState,
+    audioProgressFlow: StateFlow<AudioPlaybackProgress>,
     isArabic: Boolean,
     onCollapse: () -> Unit,
     onOpenReciterPicker: () -> Unit,
@@ -1289,10 +1318,11 @@ private fun ExpressiveFullNowPlayingScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Material 3 Expressive Wavy Scrubber Bar (matching Image 1 & Image 2)
+            // Material 3 Expressive Wavy Scrubber Bar (isolated progress collection avoids recomposing parent)
+            val liveProgress by audioProgressFlow.collectAsStateWithLifecycle()
             ExpressiveWavyScrubber(
-                positionMs = audio.positionMs,
-                durationMs = audio.durationMs,
+                positionMs = liveProgress.positionMs.takeIf { it > 0L || liveProgress.durationMs > 0L } ?: audio.positionMs,
+                durationMs = liveProgress.durationMs.takeIf { it > 0L } ?: audio.durationMs,
                 isPlaying = audio.isPlaying,
                 onSeekTo = onSeekTo,
                 modifier = Modifier
@@ -1592,19 +1622,25 @@ fun ExpressiveWavyScrubber(
         0.18f
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "wave_phase")
-    val wavePhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = LinearEasing),
-            repeatMode = AnimRepeatMode.Restart
-        ),
-        label = "wave_phase_anim"
-    )
+    val wavePhase = if (isPlaying) {
+        val infiniteTransition = rememberInfiniteTransition(label = "wave_phase")
+        val animatedPhase by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1400, easing = LinearEasing),
+                repeatMode = AnimRepeatMode.Restart
+            ),
+            label = "wave_phase_anim"
+        )
+        animatedPhase
+    } else {
+        0f
+    }
 
     val activeColor = MaterialTheme.colorScheme.primary
     val inactiveColor = MaterialTheme.colorScheme.primaryContainer
+    val wavePath = remember { Path() }
 
     Column(modifier = modifier) {
         Canvas(
@@ -1636,13 +1672,13 @@ fun ExpressiveWavyScrubber(
             val thumbX = (w * fraction).coerceIn(8.dp.toPx(), (w - 8.dp.toPx()).coerceAtLeast(8.dp.toPx()))
             val amplitude = if (isPlaying) 5.5.dp.toPx() else 3.5.dp.toPx()
             val wavelength = 26.dp.toPx().coerceAtLeast(12f)
-            val phase = if (isPlaying) wavePhase else 0f
+            val phase = wavePhase
 
             // 1. Wavy active path from 0 to thumbX
-            val wavePath = Path()
+            wavePath.rewind()
             val endWaveX = (thumbX - 6.dp.toPx()).coerceAtLeast(0f)
             var x = 0f
-            val step = 3f
+            val step = 4f
             while (x <= endWaveX) {
                 val y = cy + amplitude * sin((2f * PI.toFloat() * x / wavelength) - phase)
                 if (x == 0f) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)

@@ -1,5 +1,13 @@
 package com.example.presentation.quran
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.core.design.ExpressiveCookie4Shape
+import com.example.core.design.SharedCookie4Shape
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalStrings
 import com.example.data.quran.QuranMetadata
@@ -112,7 +120,15 @@ fun QuranScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (isReaderOpen) {
+            AnimatedContent(
+                targetState = isReaderOpen,
+                transitionSpec = {
+                    fadeIn(tween(180, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(140, easing = FastOutSlowInEasing))
+                },
+                label = "quran_reader_open_transition"
+            ) { readerOpen ->
+            if (readerOpen) {
                 TanzilSurahReaderView(
                     surahNumber = uiState.selectedSurahNumber,
                     mushafPage = uiState.selectedMushafPage,
@@ -144,9 +160,19 @@ fun QuranScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val readSelected = quranMode == 0
+                        val readContainerColor by animateColorAsState(
+                            targetValue = if (readSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            animationSpec = tween(150),
+                            label = "quran_read_pill_bg"
+                        )
+                        val readContentColor by animateColorAsState(
+                            targetValue = if (readSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(150),
+                            label = "quran_read_pill_fg"
+                        )
                         Surface(
                             shape = CircleShape,
-                            color = if (readSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = readContainerColor,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(42.dp)
@@ -161,7 +187,7 @@ fun QuranScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.MenuBook,
                                     contentDescription = null,
-                                    tint = if (readSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = readContentColor,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -170,15 +196,25 @@ fun QuranScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontFamily = NotoSansArabicFamily,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (readSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = readContentColor
                                 )
                             }
                         }
 
                         val listenSelected = quranMode == 1
+                        val listenContainerColor by animateColorAsState(
+                            targetValue = if (listenSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            animationSpec = tween(150),
+                            label = "quran_listen_pill_bg"
+                        )
+                        val listenContentColor by animateColorAsState(
+                            targetValue = if (listenSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(150),
+                            label = "quran_listen_pill_fg"
+                        )
                         Surface(
                             shape = CircleShape,
-                            color = if (listenSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = listenContainerColor,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(42.dp)
@@ -193,7 +229,7 @@ fun QuranScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Headphones,
                                     contentDescription = null,
-                                    tint = if (listenSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = listenContentColor,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -202,7 +238,7 @@ fun QuranScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontFamily = NotoSansArabicFamily,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (listenSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = listenContentColor
                                 )
                             }
                         }
@@ -210,20 +246,27 @@ fun QuranScreen(
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    if (quranMode == 0) {
-                        QuranBrowserView(
-                            uiState = uiState,
-                            viewModel = viewModel
-                        )
-                    } else {
-                        QuranListenView(
-                            uiState = uiState,
-                            viewModel = viewModel,
-                            openFullPlayerNonce = openListenPlayerNonce
-                        )
+                    Crossfade(
+                        targetState = quranMode,
+                        animationSpec = tween(140),
+                        label = "quran_mode_crossfade"
+                    ) { mode ->
+                        if (mode == 0) {
+                            QuranBrowserView(
+                                uiState = uiState,
+                                viewModel = viewModel
+                            )
+                        } else {
+                            QuranListenView(
+                                uiState = uiState,
+                                viewModel = viewModel,
+                                openFullPlayerNonce = openListenPlayerNonce
+                            )
+                        }
                     }
                 }
             }
+        }
         }
         }
 
@@ -234,7 +277,7 @@ fun QuranScreen(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.inverseSurface,
-                tonalElevation = 8.dp,
+                tonalElevation = 4.dp,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -455,7 +498,15 @@ private fun QuranBrowserView(
                     }
                 }
             } else {
-                when (selectedTab) {
+                AnimatedContent(
+                    targetState = selectedTab,
+                    transitionSpec = {
+                        fadeIn(tween(160, easing = FastOutSlowInEasing)) togetherWith
+                            fadeOut(tween(120, easing = FastOutSlowInEasing))
+                    },
+                    label = "quran_browser_tab"
+                ) { tab ->
+                when (tab) {
                     0 -> {
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -482,7 +533,7 @@ private fun QuranBrowserView(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Surface(
-                                            shape = ExpressiveCookie4Shape(),
+                                            shape = SharedCookie4Shape,
                                             color = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(48.dp)
                                         ) {
@@ -594,7 +645,7 @@ private fun QuranBrowserView(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Surface(
-                                            shape = ExpressiveCookie4Shape(),
+                                            shape = SharedCookie4Shape,
                                             color = MaterialTheme.colorScheme.primaryContainer,
                                             modifier = Modifier.size(44.dp)
                                         ) {
@@ -809,6 +860,7 @@ private fun QuranBrowserView(
                             }
                         }
                     }
+                }
                 }
             }
         }

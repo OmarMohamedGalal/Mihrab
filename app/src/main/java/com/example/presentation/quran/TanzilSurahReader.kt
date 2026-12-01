@@ -3,8 +3,13 @@ package com.example.presentation.quran
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,6 +96,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalStrings
 import com.example.data.quran.QuranMetadata
@@ -116,6 +122,7 @@ fun TanzilSurahReaderView(
     val readingTheme = uiState.readingTheme
     val fontStyle = uiState.fontStyle
     val scope = rememberCoroutineScope()
+    val mushafPagesMap by viewModel.mushafPages.collectAsStateWithLifecycle()
 
     val palette = rememberMushafPalette(readingTheme)
     val verses = uiState.currentSurahVerses
@@ -141,7 +148,11 @@ fun TanzilSurahReaderView(
         }
     }
 
-    val currentBookPage = (pagerState.currentPage + 1).coerceIn(1, QuranMetadata.TOTAL_MUSHAF_PAGES)
+    val currentBookPage by remember {
+        androidx.compose.runtime.derivedStateOf {
+            (pagerState.currentPage + 1).coerceIn(1, QuranMetadata.TOTAL_MUSHAF_PAGES)
+        }
+    }
 
     val displayedSurahMeta = remember(currentBookPage, surahNumber) {
         QuranMetadata.surahsOnPage(currentBookPage).firstOrNull()
@@ -169,29 +180,103 @@ fun TanzilSurahReaderView(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
 
-    // Load QuranFlash Medina1 page image & persist last-read Mushaf page whenever current pager page changes
-    LaunchedEffect(pagerState.currentPage) {
-        selectedAyah = null
-        val page = pagerState.currentPage + 1
-        viewModel.onMushafPageViewed(page)
+    // Persist last-read Mushaf page only after the HorizontalPager settles on a page,
+    // keeping active swipe gestures 100% free of DataStore writes and state emissions.
+    LaunchedEffect(pagerState) {
+        androidx.compose.runtime.snapshotFlow { pagerState.settledPage }
+            .collect { settledIdx ->
+                selectedAyah = null
+                viewModel.onMushafPageViewed(settledIdx + 1)
+            }
     }
 
-    val navigateToBookPage: (Int) -> Unit = { targetPage ->
-        val clamped = targetPage.coerceIn(1, QuranMetadata.TOTAL_MUSHAF_PAGES)
-        viewModel.ensurePageLinesLoaded(clamped)
-        scope.launch {
-            pagerState.animateScrollToPage(clamped - 1)
+    val onAyahTapped = remember {
+        { ayah: io.github.sherifshabans.mushaf.Ayah ->
+            selectedAyah = if (selectedAyah?.id == ayah.id) null else ayah
         }
     }
 
-    Column(
+    val navigateToBookPage: (Int) -> Unit = remember(pagerState, viewModel, scope) {
+        { targetPage: Int ->
+            val clamped = targetPage.coerceIn(1, QuranMetadata.TOTAL_MUSHAF_PAGES)
+            viewModel.ensurePageLinesLoaded(clamped)
+            scope.launch {
+                pagerState.animateScrollToPage(clamped - 1)
+            }
+        }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.innerPageBg)
     ) {
-        // 1. Top bar: hidden in reading mode. Plain swap, no expand animation, so the
-        // page relayouts once per toggle instead of every animation frame.
-        if (!isFullscreenMode) {
+        // Authentic 604-Page RTL Medina1 Mushaf Pager keeps constant size even when
+        // toolbars animate in/out, preventing expensive 604-page text relayout jank.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            HorizontalPager(
+                state = pagerState,
+                key = { it + 1 },
+                beyondViewportPageCount = 1,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 30.dp, bottom = 24.dp)
+                    .testTag("medina_book_pager")
+            ) { pageIdx ->
+                val pageNum = pageIdx + 1
+                if (uiState.ksuScanImageMode) {
+                    LaunchedEffect(pageNum) {
+                        viewModel.ensurePageLinesLoaded(pageNum)
+                    }
+                    val fallbackVerses = remember(verses, pageNum) {
+                        verses.filter { it.pageNumber == pageNum }
+                    }
+                    QuranFlashMedinaBookPageSheet(
+                        pageNumber = pageNum,
+                        imageState = uiState.medinaPageImages[pageNum],
+                        pageVerses = fallbackVerses,
+                        pageLineLayout = uiState.pageLineLayouts[pageNum],
+                        readingTheme = readingTheme,
+                        fontSizeSp = prefs.quranFontSizeSp,
+                        fontStyle = fontStyle,
+                        tajweedEnabled = false,
+                        isPageMarkedRead = uiState.khatmahState.readPages.contains(pageNum),
+                        selectedVerseKey = null,
+                        activeAudioGlobal = uiState.audioState.globalAyahNumber,
+                        isAudioActive = uiState.audioState.isPlaying || uiState.audioState.isBuffering,
+                        strings = strings,
+                        palette = palette,
+                        onRetryImage = { viewModel.ensureMedinaPageImageLoaded(it, forceRefresh = true) },
+                        onToggleFullscreen = { isFullscreenMode = !isFullscreenMode },
+                        onSelectVerse = {},
+                        onSelectSurahAyah = { _, _ -> },
+                        onTogglePageRead = { viewModel.togglePageRead(it) }
+                    )
+                } else {
+                    DigitalMadinahPage(
+                        pageNumber = pageNum,
+                        palette = palette,
+                        selectedAyahId = selectedAyah?.takeIf { it.page == pageNum }?.id,
+                        pageAyahs = mushafPagesMap[pageNum],
+                        onAyahClick = onAyahTapped
+                    )
+                }
+            }
+        }
+
+        // Top bar overlay with smooth slide + fade (no pager relayout)
+        AnimatedVisibility(
+            visible = !isFullscreenMode,
+            enter = slideInVertically(
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                initialOffsetY = { -it }
+            ) + fadeIn(animationSpec = tween(durationMillis = 160)),
+            exit = slideOutVertically(
+                animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+                targetOffsetY = { -it }
+            ) + fadeOut(animationSpec = tween(durationMillis = 120)),
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
             Column {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -301,406 +386,343 @@ fun TanzilSurahReaderView(
                         }
                     }
                 )
-
             }
         }
 
-        // 3. Authentic 604-Page RTL Medina1 Mushaf Pager (صفحات المصحف فقط)
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+        // Bottom controls overlay with smooth slide + fade
+        AnimatedVisibility(
+            visible = !isFullscreenMode,
+            enter = slideInVertically(
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                initialOffsetY = { it }
+            ) + fadeIn(animationSpec = tween(durationMillis = 160)),
+            exit = slideOutVertically(
+                animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+                targetOffsetY = { it }
+            ) + fadeOut(animationSpec = tween(durationMillis = 120)),
+            modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        top = if (isFullscreenMode) 30.dp else 0.dp,
-                        bottom = if (isFullscreenMode) 24.dp else 0.dp
-                    )
+            Surface(
+                color = palette.sheetBg,
+                border = BorderStroke(0.6.dp, palette.innerFrameBorder.copy(alpha = 0.5f)),
+                tonalElevation = 3.dp
             ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    HorizontalPager(
-                        state = pagerState,
-                        key = { it + 1 },
-                        beyondViewportPageCount = 1,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("medina_book_pager")
-                    ) { pageIdx ->
-                        val pageNum = pageIdx + 1
-                        if (uiState.ksuScanImageMode) {
-                            LaunchedEffect(pageNum) {
-                                viewModel.ensurePageLinesLoaded(pageNum)
-                            }
-                            val fallbackVerses = remember(verses, pageNum) {
-                                verses.filter { it.pageNumber == pageNum }
-                            }
-                            QuranFlashMedinaBookPageSheet(
-                                pageNumber = pageNum,
-                                imageState = uiState.medinaPageImages[pageNum],
-                                pageVerses = fallbackVerses,
-                                pageLineLayout = uiState.pageLineLayouts[pageNum],
-                                readingTheme = readingTheme,
-                                fontSizeSp = prefs.quranFontSizeSp,
-                                fontStyle = fontStyle,
-                                tajweedEnabled = false,
-                                isPageMarkedRead = uiState.khatmahState.readPages.contains(pageNum),
-                                selectedVerseKey = null,
-                                activeAudioGlobal = uiState.audioState.globalAyahNumber,
-                                isAudioActive = uiState.audioState.isPlaying || uiState.audioState.isBuffering,
-                                strings = strings,
-                                palette = palette,
-                                onRetryImage = { viewModel.ensureMedinaPageImageLoaded(it, forceRefresh = true) },
-                                onToggleFullscreen = { isFullscreenMode = !isFullscreenMode },
-                                onSelectVerse = {},
-                                onSelectSurahAyah = { _, _ -> },
-                                onTogglePageRead = { viewModel.togglePageRead(it) }
-                            )
-                        } else {
-                            // Digital Madinah text mode: offline KFGQPC Hafs text laid out like the
-                            // printed mushaf, scaled to the screen. No image or layout fetch needed.
-                            // Tapping an ayah selects it (tap again to unselect); toolbars come back
-                            // via the top metadata strip or the top-bar button, not page taps.
-                            DigitalMadinahPage(
-                                pageNumber = pageNum,
-                                palette = palette,
-                                selectedAyahId = selectedAyah?.takeIf { it.page == pageNum }?.id,
-                                onAyahClick = { ayah ->
-                                    selectedAyah = if (selectedAyah?.id == ayah.id) null else ayah
-                                }
-                            )
-                        }
-                    }
-                }
-
-                // Bottom controls (tools visible): reciter pill over the page scrubber, then khatmah row.
-                if (!isFullscreenMode) {
-                    Surface(
-                        color = palette.sheetBg,
-                        border = BorderStroke(0.6.dp, palette.innerFrameBorder.copy(alpha = 0.5f)),
-                        tonalElevation = 3.dp
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val isCurrentSurahAudio = uiState.audioState.surahNumber == displayedSurahMeta.number &&
+                        uiState.audioState.surahNumber > 0 &&
+                        (uiState.audioState.isPlaying || uiState.audioState.isBuffering || uiState.audioState.isPaused)
+                    val isPlayingSurah = isCurrentSurahAudio && uiState.audioState.isPlaying
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            val isCurrentSurahAudio = uiState.audioState.surahNumber == displayedSurahMeta.number &&
-                                uiState.audioState.surahNumber > 0 &&
-                                (uiState.audioState.isPlaying || uiState.audioState.isBuffering || uiState.audioState.isPaused)
-                            val isPlayingSurah = isCurrentSurahAudio && uiState.audioState.isPlaying
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Center
+                        Box {
+                            Surface(
+                                shape = CircleShape,
+                                color = palette.chromeBg,
+                                shadowElevation = 2.dp
                             ) {
-                                Box {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = palette.chromeBg,
-                                        shadowElevation = 2.dp
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier
-                                                    .clip(CircleShape)
-                                                    .clickable { showReciterMenu = true }
-                                                    .testTag("ksu_qaree_selector_chip")
-                                                    .padding(start = 14.dp, top = 7.dp, bottom = 7.dp, end = 2.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.Filled.RecordVoiceOver,
-                                                    contentDescription = null,
-                                                    tint = palette.chromeInk,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = if (isArabic) activeReciter.nameAr else activeReciter.nameEn,
-                                                    fontFamily = NotoSansArabicFamily,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = palette.chromeInk
-                                                )
-                                                Icon(
-                                                    Icons.Filled.ArrowDropDown,
-                                                    contentDescription = if (isArabic) "اختيار القارئ" else "Choose reciter",
-                                                    tint = palette.chromeInk,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = {
-                                                    if (isCurrentSurahAudio) {
-                                                        viewModel.toggleAudioPlayPause()
-                                                    } else {
-                                                        viewModel.playSurahAudio(displayedSurahMeta.number)
-                                                    }
-                                                },
-                                                modifier = Modifier
-                                                    .size(34.dp)
-                                                    .testTag("medina_play_surah_chip")
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (isPlayingSurah) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                                    contentDescription = if (isArabic) "تشغيل أو إيقاف التلاوة" else "Play or pause recitation",
-                                                    tint = palette.emeraldAccent,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                    DropdownMenu(
-                                        expanded = showReciterMenu,
-                                        onDismissRequest = { showReciterMenu = false }
-                                    ) {
-                                        QuranRecitersCatalog.reciters.forEach { rec ->
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        text = if (isArabic) rec.nameAr else "${rec.nameAr} • ${rec.nameEn}",
-                                                        fontFamily = NotoSansArabicFamily,
-                                                        fontWeight = if (rec.id == activeReciter.id) FontWeight.Bold else FontWeight.Normal,
-                                                        color = if (rec.id == activeReciter.id) palette.emeraldAccent else MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                },
-                                                onClick = {
-                                                    viewModel.selectReciter(rec.id)
-                                                    showReciterMenu = false
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            var sliderPagePos by remember(currentBookPage) {
-                                mutableFloatStateOf(currentBookPage.toFloat())
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                FilledTonalButton(
-                                    onClick = { navigateToBookPage(currentBookPage - 1) },
-                                    enabled = currentBookPage > 1,
-                                    shape = CircleShape,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier.testTag("prev_mushaf_page_button")
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                        contentDescription = strings.prevPage,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = if (isArabic) "السابقة" else "Prev",
-                                        fontSize = 11.sp
-                                    )
-                                }
-
-                                Slider(
-                                    value = sliderPagePos,
-                                    onValueChange = { sliderPagePos = it },
-                                    onValueChangeFinished = {
-                                        navigateToBookPage(sliderPagePos.toInt().coerceIn(1, 604))
-                                    },
-                                    valueRange = 1f..604f,
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = palette.emeraldAccent,
-                                        activeTrackColor = palette.emeraldAccent
-                                    ),
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                FilledTonalButton(
-                                    onClick = { navigateToBookPage(currentBookPage + 1) },
-                                    enabled = currentBookPage < QuranMetadata.TOTAL_MUSHAF_PAGES,
-                                    shape = CircleShape,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier.testTag("next_mushaf_page_button")
-                                ) {
-                                    Text(
-                                        text = if (isArabic) "التالية" else "Next",
-                                        fontSize = 11.sp
-                                    )
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = strings.nextPage,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val isCurrentMarked = uiState.khatmahState.readPages.contains(currentBookPage)
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (isCurrentMarked) palette.emeraldAccent.copy(alpha = 0.14f) else Color.Transparent,
-                                    border = BorderStroke(
-                                        0.9.dp,
-                                        if (isCurrentMarked) palette.emeraldAccent else palette.innerFrameBorder.copy(alpha = 0.65f)
-                                    ),
-                                    modifier = Modifier
-                                        .clickable { viewModel.togglePageRead(currentBookPage) }
-                                        .testTag("mushaf_mark_page_read_$currentBookPage")
-                                ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable { showReciterMenu = true }
+                                            .testTag("ksu_qaree_selector_chip")
+                                            .padding(start = 14.dp, top = 7.dp, bottom = 7.dp, end = 2.dp)
                                     ) {
                                         Icon(
-                                            imageVector = if (isCurrentMarked) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                                            Icons.Filled.RecordVoiceOver,
                                             contentDescription = null,
-                                            tint = if (isCurrentMarked) palette.emeraldAccent else palette.secondaryInk,
-                                            modifier = Modifier.size(14.dp)
+                                            tint = palette.chromeInk,
+                                            modifier = Modifier.size(15.dp)
                                         )
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = if (isCurrentMarked) {
-                                                if (isArabic) "مقروءة" else "Read"
-                                            } else {
-                                                if (isArabic) "تسجيل ختمة" else "Mark"
-                                            },
+                                            text = if (isArabic) activeReciter.nameAr else activeReciter.nameEn,
                                             fontFamily = NotoSansArabicFamily,
-                                            fontSize = 11.sp,
-                                            color = if (isCurrentMarked) palette.emeraldAccent else palette.secondaryInk
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.chromeInk
+                                        )
+                                        Icon(
+                                            Icons.Filled.ArrowDropDown,
+                                            contentDescription = if (isArabic) "اختيار القارئ" else "Choose reciter",
+                                            tint = palette.chromeInk,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            if (isCurrentSurahAudio) {
+                                                viewModel.toggleAudioPlayPause()
+                                            } else {
+                                                viewModel.playSurahAudio(displayedSurahMeta.number)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .testTag("medina_play_surah_chip")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isPlayingSurah) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                            contentDescription = if (isArabic) "تشغيل أو إيقاف التلاوة" else "Play or pause recitation",
+                                            tint = palette.emeraldAccent,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
-
-                                Text(
-                                    text = if (isArabic) {
-                                        "صفحة ${QuranScriptFormatter.toArabicIndic(currentBookPage)} من ٦٠٤ • الحزب ${QuranScriptFormatter.toArabicIndic(displayedHizb)}"
-                                    } else {
-                                        "Page $currentBookPage / 604 • Hizb $displayedHizb"
-                                    },
-                                    fontFamily = NotoSansArabicFamily,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.inkColor
-                                )
-
-                                Surface(
-                                    shape = CircleShape,
-                                    color = palette.chromeBg,
-                                    modifier = Modifier
-                                        .clickable {
-                                            viewModel.togglePageRead(currentBookPage)
-                                            if (!isCurrentMarked && currentBookPage < 604) {
-                                                navigateToBookPage(currentBookPage + 1)
-                                            }
+                            }
+                            DropdownMenu(
+                                expanded = showReciterMenu,
+                                onDismissRequest = { showReciterMenu = false }
+                            ) {
+                                QuranRecitersCatalog.reciters.forEach { rec ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (isArabic) rec.nameAr else "${rec.nameAr} • ${rec.nameEn}",
+                                                fontFamily = NotoSansArabicFamily,
+                                                fontWeight = if (rec.id == activeReciter.id) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (rec.id == activeReciter.id) palette.emeraldAccent else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        onClick = {
+                                            viewModel.selectReciter(rec.id)
+                                            showReciterMenu = false
                                         }
-                                        .testTag("khatmah_complete_and_next_button")
-                                ) {
-                                    Text(
-                                        text = if (isArabic) "إتمام والتالية" else "Done & Next",
-                                        fontFamily = NotoSansArabicFamily,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = palette.chromeInk,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
                             }
                         }
                     }
-                }
-            }
 
-            // Ayah selection sheet (digital mode): reference + tafsir / copy / share for the tapped
-            // ayah, presented as a bottom sheet like Omar's reference instead of a floating pill.
-            val tappedAyah = selectedAyah
-            if (tappedAyah != null && !uiState.ksuScanImageMode) {
-                val tappedSurahName = QuranMetadata.surahByNumber(tappedAyah.surah).nameAr
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.22f))
-                        .clickable { selectedAyah = null }
-                        .testTag("ayah_sheet_scrim")
-                )
-                AyahActionSheet(
-                    reference = if (isArabic) {
-                        "سورة $tappedSurahName • ${tappedAyah.surah}:${tappedAyah.number}"
-                    } else {
-                        "${QuranMetadata.surahByNumber(tappedAyah.surah).nameEn} • ${tappedAyah.surah}:${tappedAyah.number}"
-                    },
-                    palette = palette,
-                    isArabic = isArabic,
-                    showToolsOption = isFullscreenMode,
-                    onCopy = { clipboardManager.setText(AnnotatedString(tappedAyah.text)) },
-                    onShare = {
-                        val shareText = tappedAyah.text +
-                            "\n\n" +
-                            (if (isArabic) "سورة " else "Surah ") +
-                            tappedSurahName +
-                            " ${tappedAyah.surah}:${tappedAyah.number}"
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, shareText)
+                    var sliderPagePos by remember(currentBookPage) {
+                        mutableFloatStateOf(currentBookPage.toFloat())
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = { navigateToBookPage(currentBookPage - 1) },
+                            enabled = currentBookPage > 1,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("prev_mushaf_page_button")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = strings.prevPage,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (isArabic) "السابقة" else "Prev",
+                                fontSize = 11.sp
+                            )
                         }
-                        context.startActivity(Intent.createChooser(sendIntent, null))
-                    },
-                    onTafsir = {
-                        tafsirAyahKey = tappedAyah.surah to tappedAyah.number
-                        viewModel.loadTafsirForAyah(tappedAyah.surah, tappedAyah.number)
-                    },
-                    onShowTools = { isFullscreenMode = false },
-                    onDismiss = { selectedAyah = null },
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
-            }
 
-            // Tools-hidden state: only quiet page metadata over the page, no buttons.
-            if (isFullscreenMode && selectedAyah == null) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .clickable { isFullscreenMode = false }
-                        .testTag("reader_metadata_overlay")
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = if (isArabic) displayedSurahMeta.nameAr else displayedSurahMeta.nameEn,
-                        fontFamily = NotoSansArabicFamily,
-                        fontSize = 12.sp,
-                        color = palette.secondaryInk
-                    )
-                    Text(
-                        text = if (isArabic) {
-                            "\u0627\u0644\u062c\u0632\u0621 ${QuranScriptFormatter.toArabicIndic(displayedJuz.number)}"
-                        } else {
-                            "Part ${displayedJuz.number}"
-                        },
-                        fontFamily = NotoSansArabicFamily,
-                        fontSize = 12.sp,
-                        color = palette.secondaryInk
-                    )
+                        Slider(
+                            value = sliderPagePos,
+                            onValueChange = { sliderPagePos = it },
+                            onValueChangeFinished = {
+                                navigateToBookPage(sliderPagePos.toInt().coerceIn(1, 604))
+                            },
+                            valueRange = 1f..604f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = palette.emeraldAccent,
+                                activeTrackColor = palette.emeraldAccent
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        FilledTonalButton(
+                            onClick = { navigateToBookPage(currentBookPage + 1) },
+                            enabled = currentBookPage < QuranMetadata.TOTAL_MUSHAF_PAGES,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("next_mushaf_page_button")
+                        ) {
+                            Text(
+                                text = if (isArabic) "التالية" else "Next",
+                                fontSize = 11.sp
+                            )
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = strings.nextPage,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val isCurrentMarked = uiState.khatmahState.readPages.contains(currentBookPage)
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isCurrentMarked) palette.emeraldAccent.copy(alpha = 0.14f) else Color.Transparent,
+                            border = BorderStroke(
+                                0.9.dp,
+                                if (isCurrentMarked) palette.emeraldAccent else palette.innerFrameBorder.copy(alpha = 0.65f)
+                            ),
+                            modifier = Modifier
+                                .clickable { viewModel.togglePageRead(currentBookPage) }
+                                .testTag("mushaf_mark_page_read_$currentBookPage")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isCurrentMarked) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                                    contentDescription = null,
+                                    tint = if (isCurrentMarked) palette.emeraldAccent else palette.secondaryInk,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (isCurrentMarked) {
+                                        if (isArabic) "مقروءة" else "Read"
+                                    } else {
+                                        if (isArabic) "تسجيل ختمة" else "Mark"
+                                    },
+                                    fontFamily = NotoSansArabicFamily,
+                                    fontSize = 11.sp,
+                                    color = if (isCurrentMarked) palette.emeraldAccent else palette.secondaryInk
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = if (isArabic) {
+                                "صفحة ${QuranScriptFormatter.toArabicIndic(currentBookPage)} من ٦٠٤ • الحزب ${QuranScriptFormatter.toArabicIndic(displayedHizb)}"
+                            } else {
+                                "Page $currentBookPage / 604 • Hizb $displayedHizb"
+                            },
+                            fontFamily = NotoSansArabicFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.inkColor
+                        )
+
+                        Surface(
+                            shape = CircleShape,
+                            color = palette.chromeBg,
+                            modifier = Modifier
+                                .clickable {
+                                    viewModel.togglePageRead(currentBookPage)
+                                    if (!isCurrentMarked && currentBookPage < 604) {
+                                        navigateToBookPage(currentBookPage + 1)
+                                    }
+                                }
+                                .testTag("khatmah_complete_and_next_button")
+                        ) {
+                            Text(
+                                text = if (isArabic) "إتمام والتالية" else "Done & Next",
+                                fontFamily = NotoSansArabicFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.chromeInk,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                 }
+            }
+        }
+
+        // Ayah selection sheet (digital mode): reference + tafsir / copy / share for the tapped
+        // ayah, presented as a bottom sheet instead of a floating pill.
+        val tappedAyah = selectedAyah
+        if (tappedAyah != null && !uiState.ksuScanImageMode) {
+            val tappedSurahName = QuranMetadata.surahByNumber(tappedAyah.surah).nameAr
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.22f))
+                    .clickable { selectedAyah = null }
+                    .testTag("ayah_sheet_scrim")
+            )
+            AyahActionSheet(
+                reference = if (isArabic) {
+                    "سورة $tappedSurahName • ${tappedAyah.surah}:${tappedAyah.number}"
+                } else {
+                    "${QuranMetadata.surahByNumber(tappedAyah.surah).nameEn} • ${tappedAyah.surah}:${tappedAyah.number}"
+                },
+                palette = palette,
+                isArabic = isArabic,
+                showToolsOption = isFullscreenMode,
+                onCopy = { clipboardManager.setText(AnnotatedString(tappedAyah.text)) },
+                onShare = {
+                    val shareText = tappedAyah.text +
+                        "\n\n" +
+                        (if (isArabic) "سورة " else "Surah ") +
+                        tappedSurahName +
+                        " ${tappedAyah.surah}:${tappedAyah.number}"
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, shareText)
+                    }
+                    context.startActivity(Intent.createChooser(sendIntent, null))
+                },
+                onTafsir = {
+                    tafsirAyahKey = tappedAyah.surah to tappedAyah.number
+                    viewModel.loadTafsirForAyah(tappedAyah.surah, tappedAyah.number)
+                },
+                onShowTools = { isFullscreenMode = false },
+                onDismiss = { selectedAyah = null },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+
+        // Tools-hidden state: only quiet page metadata over the page, no buttons.
+        if (isFullscreenMode && selectedAyah == null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .clickable { isFullscreenMode = false }
+                    .testTag("reader_metadata_overlay")
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 Text(
-                    text = QuranScriptFormatter.toArabicIndic(currentBookPage),
+                    text = if (isArabic) displayedSurahMeta.nameAr else displayedSurahMeta.nameEn,
                     fontFamily = NotoSansArabicFamily,
-                    fontSize = 11.sp,
-                    color = palette.secondaryInk,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .clickable { isFullscreenMode = false }
-                        .testTag("reader_page_number_overlay")
-                        .padding(bottom = 8.dp)
+                    fontSize = 12.sp,
+                    color = palette.secondaryInk
+                )
+                Text(
+                    text = if (isArabic) {
+                        "\u0627\u0644\u062c\u0632\u0621 ${QuranScriptFormatter.toArabicIndic(displayedJuz.number)}"
+                    } else {
+                        "Part ${displayedJuz.number}"
+                    },
+                    fontFamily = NotoSansArabicFamily,
+                    fontSize = 12.sp,
+                    color = palette.secondaryInk
                 )
             }
-
+            Text(
+                text = QuranScriptFormatter.toArabicIndic(currentBookPage),
+                fontFamily = NotoSansArabicFamily,
+                fontSize = 11.sp,
+                color = palette.secondaryInk,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .clickable { isFullscreenMode = false }
+                    .testTag("reader_page_number_overlay")
+                    .padding(bottom = 8.dp)
+            )
         }
     }
 

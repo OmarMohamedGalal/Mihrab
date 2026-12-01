@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app/src/main/res/drawable/ic_launcher_art.png" alt="Mihrab App Icon" width="128" height="128" />
+<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png" alt="Mihrab App Icon" width="128" height="128" />
 
 # Mihrab (محراب)
 ### Islamic Prayer Times, Qibla Compass, Holy Quran (Read & Listen) & Daily Dhikr for Android

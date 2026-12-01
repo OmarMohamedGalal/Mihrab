@@ -60,6 +60,11 @@ data class QuranAudioState(
         activeDownloads["${reciterId}_${surahNumber}"]
 }
 
+data class AudioPlaybackProgress(
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L
+)
+
 class QuranAudioManager(
     private val context: Context? = null,
     private val okHttpClient: OkHttpClient = OkHttpClient()
@@ -74,6 +79,9 @@ class QuranAudioManager(
     private val audioPrefs = context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(QuranAudioState(favoriteSurahs = loadFavoriteSurahs()))
     val state: StateFlow<QuranAudioState> = _state.asStateFlow()
+
+    private val _playbackProgress = MutableStateFlow(AudioPlaybackProgress())
+    val playbackProgress: StateFlow<AudioPlaybackProgress> = _playbackProgress.asStateFlow()
 
     private var activePlaylist: List<Pair<Int, Int>> = emptyList() // (ayahNumber, globalNumber)
     private var activeReciterId: String = "ar.husary"
@@ -170,16 +178,18 @@ class QuranAudioManager(
 
     fun seekTo(positionMs: Long) {
         val player = mediaPlayer ?: return
-        val duration = _state.value.durationMs.coerceAtLeast(1L)
+        val duration = _playbackProgress.value.durationMs.coerceAtLeast(_state.value.durationMs).coerceAtLeast(1L)
         val clamped = positionMs.coerceIn(0L, duration)
         runCatching {
             player.seekTo(clamped.toInt())
-            _state.update { it.copy(positionMs = clamped) }
+            _playbackProgress.value = AudioPlaybackProgress(positionMs = clamped, durationMs = duration)
+            _state.update { it.copy(positionMs = clamped, durationMs = duration) }
         }
     }
 
     fun skipByMs(deltaMs: Long) {
-        val target = (_state.value.positionMs + deltaMs).coerceAtLeast(0L)
+        val currentPos = _playbackProgress.value.positionMs.coerceAtLeast(_state.value.positionMs)
+        val target = (currentPos + deltaMs).coerceAtLeast(0L)
         seekTo(target)
     }
 
@@ -217,7 +227,8 @@ class QuranAudioManager(
 
     fun previousTrack() {
         val cur = _state.value
-        if (cur.positionMs > 6000L) {
+        val currentPos = _playbackProgress.value.positionMs.coerceAtLeast(cur.positionMs)
+        if (currentPos > 6000L) {
             seekTo(0L)
             return
         }
@@ -270,7 +281,8 @@ class QuranAudioManager(
                 pos
             }
             stopProgressPoller()
-            val pos = pauseOk.getOrDefault(cur.positionMs)
+            val pos = pauseOk.getOrDefault(_playbackProgress.value.positionMs.coerceAtLeast(cur.positionMs))
+            _playbackProgress.value = _playbackProgress.value.copy(positionMs = pos)
             _state.update {
                 it.copy(
                     isPlaying = false,
@@ -312,6 +324,7 @@ class QuranAudioManager(
             }
         }
         mediaPlayer = null
+        _playbackProgress.value = AudioPlaybackProgress(0L, 0L)
         _state.update {
             it.copy(
                 isPlaying = false,
@@ -438,6 +451,7 @@ class QuranAudioManager(
             reciter.fallbackSurahMp3Url(surahNumber)
         }
 
+        _playbackProgress.value = AudioPlaybackProgress(0L, 0L)
         _state.update {
             it.copy(
                 isPlaying = false,
@@ -474,6 +488,7 @@ class QuranAudioManager(
             setOnPreparedListener { mp ->
                 isPrepared = true
                 val dur = runCatching { mp.duration.toLong().coerceAtLeast(0L) }.getOrDefault(0L)
+                _playbackProgress.value = AudioPlaybackProgress(positionMs = 0L, durationMs = dur)
                 if (pauseRequestedWhileBuffering) {
                     _state.update {
                         it.copy(
@@ -626,6 +641,7 @@ class QuranAudioManager(
             setOnPreparedListener { mp ->
                 isPrepared = true
                 val dur = runCatching { mp.duration.toLong().coerceAtLeast(0L) }.getOrDefault(0L)
+                _playbackProgress.value = AudioPlaybackProgress(positionMs = 0L, durationMs = dur)
                 if (pauseRequestedWhileBuffering) {
                     _state.update {
                         it.copy(
@@ -705,8 +721,8 @@ class QuranAudioManager(
                 val mp = mediaPlayer
                 if (mp != null && runCatching { mp.isPlaying }.getOrDefault(false)) {
                     val pos = runCatching { mp.currentPosition.toLong().coerceAtLeast(0L) }.getOrDefault(0L)
-                    val dur = runCatching { mp.duration.toLong().coerceAtLeast(0L) }.getOrDefault(_state.value.durationMs)
-                    _state.update { it.copy(positionMs = pos, durationMs = dur) }
+                    val dur = runCatching { mp.duration.toLong().coerceAtLeast(0L) }.getOrDefault(_playbackProgress.value.durationMs)
+                    _playbackProgress.value = AudioPlaybackProgress(positionMs = pos, durationMs = dur)
                 }
                 delay(250L)
             }

@@ -12,12 +12,15 @@ import com.example.data.quran.DownloadProgress
 import com.example.data.quran.KsuTafsirEdition
 import com.example.data.quran.MushafPageLineLayout
 import com.example.data.quran.QuranMetadata
+import com.example.services.AudioPlaybackProgress
 import com.example.services.QuranAudioState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -126,7 +129,23 @@ class QuranViewModel(private val container: AppContainer) : ViewModel() {
     private val requestedJumpAyah = MutableStateFlow<Pair<Int, Int>?>(null)
     private val optimisticPrefOverrides = MutableStateFlow(OptimisticPrefOverrides())
 
+    private val _mushafPages = MutableStateFlow<Map<Int, List<io.github.sherifshabans.mushaf.Ayah>>>(emptyMap())
+    val mushafPages: StateFlow<Map<Int, List<io.github.sherifshabans.mushaf.Ayah>>> = _mushafPages.asStateFlow()
+
+    val audioProgress: StateFlow<AudioPlaybackProgress> = container.quranAudioManager.playbackProgress
+
     private var tafsirFetchJob: Job? = null
+
+    init {
+        viewModelScope.launch(Dispatchers.Default) {
+            runCatching {
+                io.github.sherifshabans.mushaf.Quran.load(container.appContext)
+                    .groupBy { it.page }
+            }.onSuccess { pages ->
+                _mushafPages.value = pages
+            }
+        }
+    }
 
     private fun loadReadingTheme(): QuranReadingTheme {
         val raw = khatmahPrefs.getString("reading_theme", QuranReadingTheme.KSU_MUSHAF.name)
@@ -160,13 +179,17 @@ class QuranViewModel(private val container: AppContainer) : ViewModel() {
             .apply()
     }
 
-    private val currentVersesFlow = combine(selectedSurah, selectedMushafPage) { surah, page ->
-        surah to page
-    }.flatMapLatest { (surah, page) ->
-        when {
-            page != null -> container.quranRepository.observePageVerses(page)
-            surah != null -> container.quranRepository.observeSurahVerses(surah)
-            else -> flowOf(emptyList())
+    private val currentVersesFlow = combine(selectedSurah, selectedMushafPage, ksuScanImageMode) { surah, page, scanMode ->
+        Triple(surah, page, scanMode)
+    }.flatMapLatest { (surah, page, scanMode) ->
+        if (!scanMode) {
+            flowOf(emptyList())
+        } else {
+            when {
+                page != null -> container.quranRepository.observePageVerses(page)
+                surah != null -> container.quranRepository.observeSurahVerses(surah)
+                else -> flowOf(emptyList())
+            }
         }
     }
 
@@ -345,6 +368,7 @@ class QuranViewModel(private val container: AppContainer) : ViewModel() {
         ensurePageLinesLoaded(startPage)
         viewModelScope.launch {
             container.preferencesDataStore.updateLastReadPage(startPage, surahNumber, ayahNumber)
+            if (!ksuScanImageMode.value && ayahNumber <= 1) return@launch
             isLoadingSurah.value = true
             val res = container.quranRepository.fetchAndCacheSurahIfMissing(surahNumber)
             res.onSuccess { list ->
@@ -372,6 +396,7 @@ class QuranViewModel(private val container: AppContainer) : ViewModel() {
         ensurePageLinesLoaded(clamped)
         viewModelScope.launch {
             container.preferencesDataStore.updateLastReadPage(clamped, primarySurah, focusAyah?.second ?: 1)
+            if (!ksuScanImageMode.value && focusAyah == null) return@launch
             isLoadingSurah.value = true
             val res = container.quranRepository.fetchAndCachePageIfMissing(clamped)
             res.onFailure { err ->
@@ -394,7 +419,11 @@ class QuranViewModel(private val container: AppContainer) : ViewModel() {
     fun onMushafPageViewed(pageNumber: Int) {
         val clamped = pageNumber.coerceIn(1, QuranMetadata.TOTAL_MUSHAF_PAGES)
         ensurePageLinesLoaded(clamped)
+        val currentPrefs = uiState.value.prefs
         val primarySurah = QuranMetadata.surahsOnPage(clamped).firstOrNull()?.number ?: 1
+        if (currentPrefs.lastReadPage == clamped && currentPrefs.lastReadSurah == primarySurah) {
+            return
+        }
         viewModelScope.launch {
             container.preferencesDataStore.updateLastReadPage(clamped, primarySurah, 1)
         }

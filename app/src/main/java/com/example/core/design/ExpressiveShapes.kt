@@ -1,5 +1,6 @@
 package com.example.core.design
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -15,7 +16,8 @@ import kotlin.math.sin
  * Material 3 Expressive scalloped organic flower/cookie shape (e.g. 8-lobed or 12-lobed badge).
  * Used for Tasbeeh tactile button, Surah badges, and Qibla center emblem.
  */
-class ScallopedStarShape(
+@Immutable
+data class ScallopedStarShape(
     private val lobes: Int = 8,
     private val depthFraction: Float = 0.11f
 ) : Shape {
@@ -28,7 +30,7 @@ class ScallopedStarShape(
         val cx = size.width / 2f
         val cy = size.height / 2f
         val radius = min(size.width, size.height) / 2f
-        val steps = lobes * 16
+        val steps = lobes * 6
 
         for (i in 0..steps) {
             val angle = (2.0 * PI * i) / steps
@@ -46,7 +48,8 @@ class ScallopedStarShape(
 /**
  * Material 3 Expressive 4-sided rounded cookie / clover shape from the M3 Expressive design system.
  */
-class ExpressiveCookie4Shape(
+@Immutable
+data class ExpressiveCookie4Shape(
     private val indentation: Float = 0.14f
 ) : Shape {
     override fun createOutline(
@@ -59,7 +62,7 @@ class ExpressiveCookie4Shape(
         val cy = size.height / 2f
         val rx = size.width / 2f
         val ry = size.height / 2f
-        val steps = 96
+        val steps = 40
 
         for (i in 0..steps) {
             val theta = (2.0 * PI * i) / steps
@@ -73,6 +76,10 @@ class ExpressiveCookie4Shape(
         return Outline.Generic(path)
     }
 }
+
+val SharedCookie4Shape: Shape = ExpressiveCookie4Shape()
+val SharedStarShape10: Shape = ScallopedStarShape(lobes = 10, depthFraction = 0.08f)
+val SharedStarShape8: Shape = ScallopedStarShape(lobes = 8, depthFraction = 0.1f)
 
 /**
  * Architectural Mihrab pointed arch top shape for featured Islamic cards.

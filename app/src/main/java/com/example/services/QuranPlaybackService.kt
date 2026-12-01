@@ -108,7 +108,7 @@ class QuranPlaybackService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_mihrab)
-            .setColor(0xFF3B82F6.toInt())
+            .setColor(0xFF0EA57A.toInt())
             .setContentTitle(title)
             .setContentText(subtitle)
             .setSubText(if (state.isPlaying) "Playing" else if (state.isBuffering) "Loading..." else "Paused")

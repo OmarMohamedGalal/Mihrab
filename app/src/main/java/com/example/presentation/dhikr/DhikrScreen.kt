@@ -4,6 +4,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -86,16 +92,18 @@ fun DhikrScreen(
     var showCategoryPicker by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
 
-    val tabs = listOf(
-        strings.tasbeehTab,
-        strings.morningAzkar,
-        strings.eveningAzkar,
-        strings.afterPrayerAzkar,
-        strings.sleepAzkar,
-        strings.generalAzkar,
-        strings.wakingAzkar,
-        strings.mosqueHomeAzkar
-    )
+    val tabs = remember(strings) {
+        listOf(
+            strings.tasbeehTab,
+            strings.morningAzkar,
+            strings.eveningAzkar,
+            strings.afterPrayerAzkar,
+            strings.sleepAzkar,
+            strings.generalAzkar,
+            strings.wakingAzkar,
+            strings.mosqueHomeAzkar
+        )
+    }
 
     if (showCategoryPicker) {
         androidx.compose.material3.AlertDialog(
@@ -163,14 +171,22 @@ fun DhikrScreen(
                 }
             }
 
-            if (selectedTab == 0) {
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    fadeIn(tween(170, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(130, easing = FastOutSlowInEasing))
+                },
+                label = "dhikr_tab_content"
+            ) { tabIndex ->
+            if (tabIndex == 0) {
                 TasbeehCounterView(
                     uiState = uiState,
                     viewModel = viewModel,
                     onOpenAddDialog = { showAddDialog = true }
                 )
             } else {
-                val category = when (selectedTab) {
+                val category = when (tabIndex) {
                     1 -> AzkarCategory.MORNING
                     2 -> AzkarCategory.EVENING
                     3 -> AzkarCategory.AFTER_PRAYER
@@ -213,7 +229,7 @@ fun DhikrScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = tabs[selectedTab],
+                                            text = tabs[tabIndex],
                                             style = MaterialTheme.typography.titleMedium,
                                             fontFamily = NotoSansArabicFamily,
                                             fontWeight = FontWeight.Bold,
@@ -499,6 +515,7 @@ fun DhikrScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

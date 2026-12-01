@@ -44,8 +44,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -66,8 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.core.design.ExpressiveCookie4Shape
-import com.example.core.design.ScallopedStarShape
+import com.example.core.design.SharedCookie4Shape
+import com.example.core.design.SharedStarShape10
 import com.example.core.design.islamicStarWatermark
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalStrings
@@ -168,7 +170,7 @@ fun HomeDashboardScreen(
                         // Streak Pill Badge in expressive cookie shape
                         if (uiState.streakDays > 0 || uiState.completedPrayersToday.isNotEmpty()) {
                             Surface(
-                                shape = ScallopedStarShape(lobes = 10, depthFraction = 0.08f),
+                                shape = SharedStarShape10,
                                 color = MaterialTheme.colorScheme.tertiaryContainer,
                                 modifier = Modifier.size(64.dp)
                             ) {
@@ -306,7 +308,7 @@ fun HomeDashboardScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
-                                shape = ExpressiveCookie4Shape(),
+                                shape = SharedCookie4Shape,
                                 color = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.size(44.dp)
                             ) {
@@ -531,18 +533,19 @@ private fun NextPrayerHeroCard(uiState: MainUiState) {
     val strings = LocalStrings.current
     val isArabic = strings.language == AppLanguage.ARABIC
     val next = uiState.nextPrayerInfo
-    val animatedProgress by animateFloatAsState(
-        targetValue = next.progress.coerceIn(0f, 1f),
-        animationSpec = tween(500),
-        label = "prayer_progress"
-    )
 
-    val gradientBrush = Brush.linearGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.primaryContainer,
-            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.88f)
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val tertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
+    val gradientBrush = remember(primaryContainer, tertiaryContainer) {
+        Brush.linearGradient(
+            colors = listOf(
+                primaryContainer,
+                tertiaryContainer.copy(alpha = 0.88f)
+            )
         )
-    )
+    }
+    val activeTrackColor = MaterialTheme.colorScheme.primary
+    val inactiveTrackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f)
 
     Surface(
         shape = RoundedCornerShape(32.dp),
@@ -616,92 +619,20 @@ private fun NextPrayerHeroCard(uiState: MainUiState) {
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
                         )
-                        Text(
-                            text = FormattingUtils.formatCountdown(next.remaining),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontFamily = RobotoMonoFamily,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.testTag("countdown_timer")
+                        LivePrayerCountdownText(
+                            initialNow = uiState.now,
+                            nextTime = next.nextTime
                         )
                     }
                 }
 
-                // M3 Expressive slider-style progress indicator with pill handle and end-stop dot
-                val activeTrackColor = MaterialTheme.colorScheme.primary
-                val inactiveTrackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f)
-                val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(18.dp)
-                ) {
-                    val trackH = 10.dp.toPx()
-                    val centerY = size.height / 2f
-                    val topY = centerY - trackH / 2f
-                    val radius = CornerRadius(trackH / 2f, trackH / 2f)
-                    val gapPx = 5.dp.toPx()
-                    val handleW = 4.dp.toPx()
-                    val handleH = 18.dp.toPx()
-                    val clamped = animatedProgress.coerceIn(0.03f, 0.98f)
-                    val splitX = if (isRtl) size.width * (1f - clamped) else size.width * clamped
-
-                    if (!isRtl) {
-                        val activeW = (splitX - gapPx).coerceAtLeast(trackH)
-                        drawRoundRect(
-                            color = activeTrackColor,
-                            topLeft = Offset(0f, topY),
-                            size = Size(activeW, trackH),
-                            cornerRadius = radius
-                        )
-                        val inactiveStart = (splitX + gapPx).coerceAtMost(size.width)
-                        val inactiveW = (size.width - inactiveStart).coerceAtLeast(0f)
-                        if (inactiveW > trackH) {
-                            drawRoundRect(
-                                color = inactiveTrackColor,
-                                topLeft = Offset(inactiveStart, topY),
-                                size = Size(inactiveW, trackH),
-                                cornerRadius = radius
-                            )
-                        }
-                        drawCircle(
-                            color = activeTrackColor.copy(alpha = 0.65f),
-                            radius = 2.5.dp.toPx(),
-                            center = Offset(size.width - trackH / 2f, centerY)
-                        )
-                    } else {
-                        val inactiveW = (splitX - gapPx).coerceAtLeast(0f)
-                        if (inactiveW > trackH) {
-                            drawRoundRect(
-                                color = inactiveTrackColor,
-                                topLeft = Offset(0f, topY),
-                                size = Size(inactiveW, trackH),
-                                cornerRadius = radius
-                            )
-                        }
-                        val activeStart = (splitX + gapPx).coerceAtMost(size.width)
-                        val activeW = (size.width - activeStart).coerceAtLeast(trackH)
-                        drawRoundRect(
-                            color = activeTrackColor,
-                            topLeft = Offset(activeStart, topY),
-                            size = Size(activeW, trackH),
-                            cornerRadius = radius
-                        )
-                        drawCircle(
-                            color = activeTrackColor.copy(alpha = 0.65f),
-                            radius = 2.5.dp.toPx(),
-                            center = Offset(trackH / 2f, centerY)
-                        )
-                    }
-
-                    // Expressive vertical pill handle
-                    drawRoundRect(
-                        color = activeTrackColor,
-                        topLeft = Offset(splitX - handleW / 2f, centerY - handleH / 2f),
-                        size = Size(handleW, handleH),
-                        cornerRadius = CornerRadius(handleW / 2f, handleW / 2f)
-                    )
-                }
+                LivePrayerProgressBar(
+                    initialNow = uiState.now,
+                    previousTime = next.previousTime,
+                    nextTime = next.nextTime,
+                    activeTrackColor = activeTrackColor,
+                    inactiveTrackColor = inactiveTrackColor
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -726,6 +657,133 @@ private fun NextPrayerHeroCard(uiState: MainUiState) {
 }
 
 @Composable
+private fun LivePrayerCountdownText(
+    initialNow: java.time.ZonedDateTime,
+    nextTime: java.time.ZonedDateTime
+) {
+    var liveNow by remember(initialNow, nextTime) { mutableStateOf(initialNow) }
+    LaunchedEffect(nextTime, initialNow.zone) {
+        while (true) {
+            val ms = System.currentTimeMillis()
+            kotlinx.coroutines.delay((1000L - (ms % 1000L)).coerceIn(200L, 1000L))
+            liveNow = java.time.ZonedDateTime.now(initialNow.zone)
+        }
+    }
+    val remaining = remember(liveNow, nextTime) {
+        val raw = java.time.Duration.between(liveNow, nextTime)
+        if (raw.isNegative) java.time.Duration.ZERO else raw
+    }
+    Text(
+        text = FormattingUtils.formatCountdown(remaining),
+        style = MaterialTheme.typography.headlineMedium,
+        fontFamily = RobotoMonoFamily,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.testTag("countdown_timer")
+    )
+}
+
+@Composable
+private fun LivePrayerProgressBar(
+    initialNow: java.time.ZonedDateTime,
+    previousTime: java.time.ZonedDateTime,
+    nextTime: java.time.ZonedDateTime,
+    activeTrackColor: Color,
+    inactiveTrackColor: Color
+) {
+    var liveProgress by remember(initialNow, previousTime, nextTime) {
+        val total = java.time.Duration.between(previousTime, nextTime).toMillis().coerceAtLeast(1L)
+        val elapsed = java.time.Duration.between(previousTime, initialNow).toMillis().coerceIn(0L, total)
+        mutableStateOf((elapsed.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+    }
+    LaunchedEffect(previousTime, nextTime, initialNow.zone) {
+        while (true) {
+            kotlinx.coroutines.delay(5000L)
+            val now = java.time.ZonedDateTime.now(initialNow.zone)
+            val total = java.time.Duration.between(previousTime, nextTime).toMillis().coerceAtLeast(1L)
+            val elapsed = java.time.Duration.between(previousTime, now).toMillis().coerceIn(0L, total)
+            liveProgress = (elapsed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        }
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = liveProgress,
+        animationSpec = tween(350),
+        label = "prayer_progress"
+    )
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(18.dp)
+    ) {
+        val trackH = 10.dp.toPx()
+        val centerY = size.height / 2f
+        val topY = centerY - trackH / 2f
+        val radius = CornerRadius(trackH / 2f, trackH / 2f)
+        val gapPx = 5.dp.toPx()
+        val handleW = 4.dp.toPx()
+        val handleH = 18.dp.toPx()
+        val clamped = animatedProgress.coerceIn(0.03f, 0.98f)
+        val splitX = if (isRtl) size.width * (1f - clamped) else size.width * clamped
+
+        if (!isRtl) {
+            val activeW = (splitX - gapPx).coerceAtLeast(trackH)
+            drawRoundRect(
+                color = activeTrackColor,
+                topLeft = Offset(0f, topY),
+                size = Size(activeW, trackH),
+                cornerRadius = radius
+            )
+            val inactiveStart = (splitX + gapPx).coerceAtMost(size.width)
+            val inactiveW = (size.width - inactiveStart).coerceAtLeast(0f)
+            if (inactiveW > trackH) {
+                drawRoundRect(
+                    color = inactiveTrackColor,
+                    topLeft = Offset(inactiveStart, topY),
+                    size = Size(inactiveW, trackH),
+                    cornerRadius = radius
+                )
+            }
+            drawCircle(
+                color = activeTrackColor.copy(alpha = 0.65f),
+                radius = 2.5.dp.toPx(),
+                center = Offset(size.width - trackH / 2f, centerY)
+            )
+        } else {
+            val inactiveW = (splitX - gapPx).coerceAtLeast(0f)
+            if (inactiveW > trackH) {
+                drawRoundRect(
+                    color = inactiveTrackColor,
+                    topLeft = Offset(0f, topY),
+                    size = Size(inactiveW, trackH),
+                    cornerRadius = radius
+                )
+            }
+            val activeStart = (splitX + gapPx).coerceAtMost(size.width)
+            val activeW = (size.width - activeStart).coerceAtLeast(trackH)
+            drawRoundRect(
+                color = activeTrackColor,
+                topLeft = Offset(activeStart, topY),
+                size = Size(activeW, trackH),
+                cornerRadius = radius
+            )
+            drawCircle(
+                color = activeTrackColor.copy(alpha = 0.65f),
+                radius = 2.5.dp.toPx(),
+                center = Offset(trackH / 2f, centerY)
+            )
+        }
+
+        drawRoundRect(
+            color = activeTrackColor,
+            topLeft = Offset(splitX - handleW / 2f, centerY - handleH / 2f),
+            size = Size(handleW, handleH),
+            cornerRadius = CornerRadius(handleW / 2f, handleW / 2f)
+        )
+    }
+}
+
+@Composable
 private fun PrayerTimeRowCard(
     entry: PrayerEntry,
     index: Int,
@@ -740,22 +798,22 @@ private fun PrayerTimeRowCard(
     val hasPassed = !entry.time.isAfter(uiState.now)
     val isCompleted = uiState.completedPrayersToday.contains(entry.type)
 
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            isNext -> MaterialTheme.colorScheme.primaryContainer
-            !entry.type.isObligatory -> MaterialTheme.colorScheme.surfaceContainerLowest
-            hasPassed -> MaterialTheme.colorScheme.surfaceContainerLow
-            else -> MaterialTheme.colorScheme.surfaceContainer
-        },
-        label = "prayer_row_bg"
-    )
-
-    val cardShape = when {
-        isNext -> RoundedCornerShape(28.dp)
-        index == 0 -> RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
-        index == totalCount - 1 -> RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 26.dp, bottomEnd = 26.dp)
-        else -> RoundedCornerShape(14.dp)
+    val containerColor = when {
+        isNext -> MaterialTheme.colorScheme.primaryContainer
+        !entry.type.isObligatory -> MaterialTheme.colorScheme.surfaceContainerLowest
+        hasPassed -> MaterialTheme.colorScheme.surfaceContainerLow
+        else -> MaterialTheme.colorScheme.surfaceContainer
     }
+
+    val cardShape = remember(isNext, index, totalCount) {
+        when {
+            isNext -> RoundedCornerShape(28.dp)
+            index == 0 -> RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
+            index == totalCount - 1 -> RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 26.dp, bottomEnd = 26.dp)
+            else -> RoundedCornerShape(14.dp)
+        }
+    }
+    val iconCookieShape = SharedCookie4Shape
 
     Surface(
         shape = cardShape,
@@ -772,7 +830,7 @@ private fun PrayerTimeRowCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = if (isNext) ExpressiveCookie4Shape() else CircleShape,
+                shape = if (isNext) iconCookieShape else CircleShape,
                 color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
                 modifier = Modifier.size(42.dp)
             ) {

@@ -48,9 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -238,15 +237,19 @@ internal fun TasbeehCounterView(
                     strokeCap = StrokeCap.Round,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
+                val cookieShape = remember { ExpressiveCookie4Shape(indentation = 0.13f) }
                 Surface(
-                    shape = ExpressiveCookie4Shape(indentation = 0.13f),
+                    shape = cookieShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     tonalElevation = 6.dp,
                     modifier = Modifier
                         .size(188.dp)
-                        .scale(scale)
-                        .rotate(rotation)
-                        .clip(ExpressiveCookie4Shape(indentation = 0.13f))
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            rotationZ = rotation
+                        }
+                        .clip(cookieShape)
                         .clickable {
                             pulseTrigger++
                             haptic.performHapticFeedback(
@@ -264,7 +267,9 @@ internal fun TasbeehCounterView(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxSize()
-                            .rotate(-rotation)
+                            .graphicsLayer {
+                                rotationZ = -rotation
+                            }
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(

@@ -73,6 +73,8 @@ class MainViewModel(
 
     private val isDetectingGps = MutableStateFlow(false)
     private val gpsMessage = MutableStateFlow<String?>(null)
+    val isDetectingGpsState: StateFlow<Boolean> = isDetectingGps
+    val gpsMessageState: StateFlow<String?> = gpsMessage
 
     private data class DayCalculationKey(
         val date: LocalDate,
@@ -101,8 +103,10 @@ class MainViewModel(
 
     private val tickerFlow = flow {
         while (true) {
-            emit(System.currentTimeMillis())
-            delay(1000L)
+            val nowMs = System.currentTimeMillis()
+            emit(nowMs)
+            val msUntilNextMinute = (60_000L - (nowMs % 60_000L)) + 40L
+            delay(msUntilNextMinute.coerceIn(1_000L, 60_100L))
         }
     }
 
@@ -134,6 +138,14 @@ class MainViewModel(
     private val initialPrefs: UserPreferences = UserPreferences(
         language = defaultSystemLanguage(resolveContextLocale(app))
     )
+
+    val preferences: StateFlow<UserPreferences> = prefsFlow
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = initialPrefs
+        )
 
     private val initialState: MainUiState = buildUiState(
         prefs = initialPrefs,
