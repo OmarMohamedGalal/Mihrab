@@ -22,6 +22,7 @@ class MihrabApplication : Application() {
         PrayerNotificationHelper.ensureChannels(this)
         appScope.launch {
             runCatching { PrayerRescheduleWorker.enqueueDailyRefresh(this@MihrabApplication) }
+            runCatching { io.github.sherifshabans.mushaf.Quran.load(this@MihrabApplication) }
             container.quranRepository.ensureStarterDataSeeded()
         }
     }

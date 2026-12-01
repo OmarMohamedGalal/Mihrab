@@ -65,8 +65,7 @@ class MainActivity : ComponentActivity() {
         consumeWidgetIntent(intent)
 
         setContent {
-            val mainUiState by mainViewModel.uiState.collectAsStateWithLifecycle()
-            val prefs = mainUiState.prefs
+            val prefs by mainViewModel.preferences.collectAsStateWithLifecycle()
             val widgetTarget by requestedWidgetDestination
             val requestNonce by widgetRequestNonce
 
@@ -80,7 +79,6 @@ class MainActivity : ComponentActivity() {
                 ProvideAppLocalization(language = prefs.language) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         AppNavigation(
-                            mainUiState = mainUiState,
                             mainViewModel = mainViewModel,
                             quranViewModel = quranViewModel,
                             dhikrViewModel = dhikrViewModel,

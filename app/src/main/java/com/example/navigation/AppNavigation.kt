@@ -3,6 +3,12 @@ package com.example.navigation
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -37,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -44,7 +51,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.core.i18n.LocalStrings
-import com.example.presentation.MainUiState
 import com.example.presentation.MainViewModel
 import com.example.presentation.calendar.HijriCalendarScreen
 import com.example.presentation.components.CityPickerSheet
@@ -71,7 +77,6 @@ import kotlinx.serialization.Serializable
 
 @Composable
 fun AppNavigation(
-    mainUiState: MainUiState,
     mainViewModel: MainViewModel,
     quranViewModel: QuranViewModel,
     dhikrViewModel: DhikrViewModel,
@@ -121,6 +126,7 @@ fun AppNavigation(
         .let { if (it >= 0) it else 0 }
 
     fun navigateTopLevel(route: Any) {
+        if (currentDest?.hasRoute(route::class) == true) return
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -158,7 +164,9 @@ fun AppNavigation(
                         items = navItems,
                         selectedIndex = selectedIndex,
                         onSelectIndex = { idx ->
-                            navItems.getOrNull(idx)?.let { navigateTopLevel(it.route) }
+                            if (idx != selectedIndex) {
+                                navItems.getOrNull(idx)?.let { navigateTopLevel(it.route) }
+                            }
                         }
                     )
                 }
@@ -177,7 +185,7 @@ fun AppNavigation(
                             val selected = currentDest?.hasRoute(item.route::class) == true
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = { navigateTopLevel(item.route) },
+                                onClick = { if (!selected) navigateTopLevel(item.route) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
@@ -194,9 +202,40 @@ fun AppNavigation(
                 NavHost(
                     navController = navController,
                     startDestination = PrayerRoute,
+                    enterTransition = {
+                        val fromOrder = tabOrderFor(initialState.destination)
+                        val toOrder = tabOrderFor(targetState.destination)
+                        val dir = if (toOrder >= fromOrder) 1 else -1
+                        slideInHorizontally(
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                            initialOffsetX = { fullWidth -> (dir * fullWidth) / 14 }
+                        ) + fadeIn(animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing))
+                    },
+                    exitTransition = {
+                        val fromOrder = tabOrderFor(initialState.destination)
+                        val toOrder = tabOrderFor(targetState.destination)
+                        val dir = if (toOrder >= fromOrder) 1 else -1
+                        slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                            targetOffsetX = { fullWidth -> (-dir * fullWidth) / 18 }
+                        ) + fadeOut(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing))
+                    },
+                    popEnterTransition = {
+                        slideInHorizontally(
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                            initialOffsetX = { fullWidth -> -fullWidth / 14 }
+                        ) + fadeIn(animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing))
+                    },
+                    popExitTransition = {
+                        slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                            targetOffsetX = { fullWidth -> fullWidth / 12 }
+                        ) + fadeOut(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing))
+                    },
                     modifier = Modifier.weight(1f)
                 ) {
                     composable<PrayerRoute> {
+                        val mainUiState by mainViewModel.uiState.collectAsStateWithLifecycle()
                         HomeDashboardScreen(
                             uiState = mainUiState,
                             onOpenCityPicker = { showCityPicker = true },
@@ -213,6 +252,7 @@ fun AppNavigation(
                         )
                     }
                     composable<QiblaRoute> {
+                        val mainUiState by mainViewModel.uiState.collectAsStateWithLifecycle()
                         val compassState by mainViewModel.compassState.collectAsStateWithLifecycle()
                         QiblaScreen(
                             uiState = mainUiState,
@@ -234,6 +274,7 @@ fun AppNavigation(
                         )
                     }
                     composable<SettingsRoute> {
+                        val mainUiState by mainViewModel.uiState.collectAsStateWithLifecycle()
                         val compassState by mainViewModel.compassState.collectAsStateWithLifecycle()
                         SettingsScreen(
                             uiState = mainUiState,
@@ -248,6 +289,7 @@ fun AppNavigation(
                         )
                     }
                     composable<WidgetsPreviewRoute> {
+                        val mainUiState by mainViewModel.uiState.collectAsStateWithLifecycle()
                         WidgetsPreviewScreen(
                             uiState = mainUiState,
                             viewModel = mainViewModel,
@@ -255,6 +297,7 @@ fun AppNavigation(
                         )
                     }
                     composable<CalendarRoute> {
+                        val mainUiState by mainViewModel.uiState.collectAsStateWithLifecycle()
                         HijriCalendarScreen(
                             uiState = mainUiState,
                             onCalculateDayPrayers = { mainViewModel.calculateDayPrayers(it) },
@@ -268,9 +311,11 @@ fun AppNavigation(
     }
 
     if (showCityPicker) {
+        val isDetectingGps by mainViewModel.isDetectingGpsState.collectAsStateWithLifecycle()
+        val gpsError by mainViewModel.gpsMessageState.collectAsStateWithLifecycle()
         CityPickerSheet(
-            isDetectingGps = mainUiState.isDetectingGps,
-            gpsError = mainUiState.gpsMessage,
+            isDetectingGps = isDetectingGps,
+            gpsError = gpsError,
             onDetectGps = {
                 locationPermissionLauncher.launch(
                     arrayOf(
@@ -289,4 +334,13 @@ fun AppNavigation(
             }
         )
     }
+}
+
+private fun tabOrderFor(destination: NavDestination): Int = when {
+    destination.hasRoute<PrayerRoute>() -> 0
+    destination.hasRoute<QiblaRoute>() -> 1
+    destination.hasRoute<QuranRoute>() -> 2
+    destination.hasRoute<DhikrRoute>() -> 3
+    destination.hasRoute<SettingsRoute>() -> 4
+    else -> 5
 }

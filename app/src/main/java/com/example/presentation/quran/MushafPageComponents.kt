@@ -705,7 +705,8 @@ internal fun DigitalMadinahPage(
     palette: MushafPalette,
     onAyahClick: (io.github.sherifshabans.mushaf.Ayah) -> Unit,
     modifier: Modifier = Modifier,
-    selectedAyahId: Int? = null
+    selectedAyahId: Int? = null,
+    pageAyahs: List<io.github.sherifshabans.mushaf.Ayah>? = null
 ) {
     val mushafColors = remember(palette) {
         io.github.sherifshabans.mushaf.MushafColors(
@@ -719,21 +720,36 @@ internal fun DigitalMadinahPage(
             playing = palette.emeraldAccent.copy(alpha = 0.25f)
         )
     }
+    val selectedAyahIds = remember(selectedAyahId) {
+        if (selectedAyahId != null) setOf(selectedAyahId) else emptySet()
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer()
             .background(palette.innerPageBg)
             .testTag("mushaf_page_card_$pageNumber"),
         contentAlignment = Alignment.Center
     ) {
-        io.github.sherifshabans.mushaf.MushafPage(
-            page = pageNumber,
-            colors = mushafColors,
-            selectedAyahIds = setOfNotNull(selectedAyahId),
-            onAyahClick = onAyahClick,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            modifier = Modifier.fillMaxSize()
-        )
+        if (!pageAyahs.isNullOrEmpty()) {
+            io.github.sherifshabans.mushaf.MushafPage(
+                ayahs = pageAyahs,
+                colors = mushafColors,
+                selectedAyahIds = selectedAyahIds,
+                onAyahClick = onAyahClick,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            io.github.sherifshabans.mushaf.MushafPage(
+                page = pageNumber,
+                colors = mushafColors,
+                selectedAyahIds = selectedAyahIds,
+                onAyahClick = onAyahClick,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
 

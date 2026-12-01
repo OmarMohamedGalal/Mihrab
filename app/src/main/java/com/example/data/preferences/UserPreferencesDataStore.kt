@@ -336,14 +336,27 @@ class UserPreferencesDataStore(private val context: Context) {
     }
 
     suspend fun updateLastRead(surah: Int, ayah: Int) = edit {
-        it[Keys.LAST_SURAH] = surah.coerceIn(1, 114)
-        it[Keys.LAST_AYAH] = ayah.coerceAtLeast(1)
+        val targetSurah = surah.coerceIn(1, 114)
+        val targetAyah = ayah.coerceAtLeast(1)
+        if (it[Keys.LAST_SURAH] != targetSurah || it[Keys.LAST_AYAH] != targetAyah) {
+            it[Keys.LAST_SURAH] = targetSurah
+            it[Keys.LAST_AYAH] = targetAyah
+        }
     }
 
     suspend fun updateLastReadPage(page: Int, surah: Int, ayah: Int = 1) = edit {
-        it[Keys.LAST_PAGE] = page.coerceIn(1, 604)
-        it[Keys.LAST_SURAH] = surah.coerceIn(1, 114)
-        it[Keys.LAST_AYAH] = ayah.coerceAtLeast(1)
+        val targetPage = page.coerceIn(1, 604)
+        val targetSurah = surah.coerceIn(1, 114)
+        val targetAyah = ayah.coerceAtLeast(1)
+        if (
+            it[Keys.LAST_PAGE] != targetPage ||
+            it[Keys.LAST_SURAH] != targetSurah ||
+            it[Keys.LAST_AYAH] != targetAyah
+        ) {
+            it[Keys.LAST_PAGE] = targetPage
+            it[Keys.LAST_SURAH] = targetSurah
+            it[Keys.LAST_AYAH] = targetAyah
+        }
     }
 
     suspend fun updateOffset(type: PrayerType, minutes: Int) = edit {

@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,13 +54,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -67,7 +69,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.core.design.ScallopedStarShape
+import com.example.core.design.SharedStarShape8
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalStrings
 import com.example.core.util.FormattingUtils
@@ -117,19 +119,27 @@ fun QiblaScreen(
         wasAligned = isAligned
     }
 
-    // Continuous shortest-path rotation tracking to eliminate 0/360 spin jumps
+    // Continuous shortest-path rotation tracking with micro-jitter filter to avoid needless frame churn
     var continuousNeedleAngle by remember { mutableFloatStateOf(0f) }
+    var hasInitializedNeedle by remember { mutableStateOf(false) }
     LaunchedEffect(signedDiff) {
         val target = signedDiff.toFloat()
         val delta = ((target - continuousNeedleAngle + 540f) % 360f) - 180f
-        continuousNeedleAngle += delta
+        if (!hasInitializedNeedle || abs(delta) >= 0.35f) {
+            continuousNeedleAngle += delta
+            hasInitializedNeedle = true
+        }
     }
 
     var continuousDialRotation by remember { mutableFloatStateOf(0f) }
+    var hasInitializedDial by remember { mutableStateOf(false) }
     LaunchedEffect(heading) {
         val target = (-heading).toFloat()
         val delta = ((target - continuousDialRotation + 540f) % 360f) - 180f
-        continuousDialRotation += delta
+        if (!hasInitializedDial || abs(delta) >= 0.35f) {
+            continuousDialRotation += delta
+            hasInitializedDial = true
+        }
     }
 
     val animatedNeedle by animateFloatAsState(
@@ -145,6 +155,7 @@ fun QiblaScreen(
 
     val ringColor by animateColorAsState(
         targetValue = if (isAligned) EmeraldAligned else MaterialTheme.colorScheme.primary,
+        animationSpec = tween(160),
         label = "qibla_ring_color"
     )
 
@@ -286,13 +297,17 @@ fun QiblaScreen(
                 }
 
                 if (sensorTrustworthy) {
-                // Large Expressive Compass Dial
+                // Large Expressive Compass Dial split into GPU-rotated cached layers
                 item {
                     val primaryCol = MaterialTheme.colorScheme.primary
                     val secondaryCol = MaterialTheme.colorScheme.secondary
                     val surfaceCol = MaterialTheme.colorScheme.surfaceContainerHigh
                     val onSurfaceCol = MaterialTheme.colorScheme.onSurface
                     val outlineCol = MaterialTheme.colorScheme.outlineVariant
+                    val hubStarShape = SharedStarShape8
+                    val pointerColor = if (isAligned) EmeraldAligned else primaryCol
+                    val tipBgColor = if (isAligned) EmeraldAligned else secondaryCol
+                    val ringStrokeWidth = if (isAligned) 12f else 7f
 
                     Box(
                         modifier = Modifier
@@ -301,85 +316,125 @@ fun QiblaScreen(
                             .testTag("qibla_compass_dial"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val cx = size.width / 2f
-                            val cy = size.height / 2f
-                            val radius = size.minDimension / 2f - 14f
-
-                            // Outer expressive track
-                            drawCircle(
-                                color = surfaceCol,
-                                radius = radius,
-                                center = Offset(cx, cy)
-                            )
-                            drawCircle(
-                                color = ringColor,
-                                radius = radius,
-                                center = Offset(cx, cy),
-                                style = Stroke(width = if (isAligned) 12f else 7f)
-                            )
-
-                            // Rotating compass rose (True North & tick marks)
-                            rotate(degrees = animatedDial, pivot = Offset(cx, cy)) {
-                                for (deg in 0 until 360 step 10) {
-                                    val isMajor = deg % 30 == 0
-                                    val rad = Math.toRadians(deg.toDouble() - 90.0)
-                                    val innerR = radius * if (isMajor) 0.80f else 0.87f
-                                    val outerR = radius * 0.93f
-                                    drawLine(
-                                        color = if (deg == 0) Color(0xFFE05252) else outlineCol,
-                                        start = Offset(cx + innerR * cos(rad).toFloat(), cy + innerR * sin(rad).toFloat()),
-                                        end = Offset(cx + outerR * cos(rad).toFloat(), cy + outerR * sin(rad).toFloat()),
-                                        strokeWidth = if (deg == 0) 7f else if (isMajor) 4f else 2f,
-                                        cap = StrokeCap.Round
-                                    )
+                        // Layer 1: Static outer track & center hub
+                        Spacer(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .drawWithCache {
+                                    val cx = size.width / 2f
+                                    val cy = size.height / 2f
+                                    val radius = size.minDimension / 2f - 14f
+                                    val center = Offset(cx, cy)
+                                    val ringStroke = Stroke(width = ringStrokeWidth)
+                                    val hubColor = onSurfaceCol.copy(alpha = 0.12f)
+                                    onDrawBehind {
+                                        drawCircle(
+                                            color = surfaceCol,
+                                            radius = radius,
+                                            center = center
+                                        )
+                                        drawCircle(
+                                            color = ringColor,
+                                            radius = radius,
+                                            center = center,
+                                            style = ringStroke
+                                        )
+                                        drawCircle(
+                                            color = hubColor,
+                                            radius = 24f,
+                                            center = center
+                                        )
+                                    }
                                 }
-                            }
+                        )
 
-                            // Rotating Qibla Pointer & Kaaba emblem
-                            rotate(degrees = animatedNeedle, pivot = Offset(cx, cy)) {
-                                val pointerPath = Path().apply {
-                                    moveTo(cx, cy - radius * 0.72f)
-                                    lineTo(cx - 22f, cy - 10f)
-                                    lineTo(cx, cy + 28f)
-                                    lineTo(cx + 22f, cy - 10f)
-                                    close()
+                        // Layer 2: GPU-rotated compass rose tick marks (trig & offsets cached per size)
+                        Spacer(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { rotationZ = animatedDial }
+                                .drawWithCache {
+                                    val cx = size.width / 2f
+                                    val cy = size.height / 2f
+                                    val radius = size.minDimension / 2f - 14f
+                                    val ticks = List(36) { idx ->
+                                        val deg = idx * 10
+                                        val isMajor = deg % 30 == 0
+                                        val rad = Math.toRadians(deg.toDouble() - 90.0)
+                                        val cosR = cos(rad).toFloat()
+                                        val sinR = sin(rad).toFloat()
+                                        val innerR = radius * if (isMajor) 0.80f else 0.87f
+                                        val outerR = radius * 0.93f
+                                        DialTick(
+                                            start = Offset(cx + innerR * cosR, cy + innerR * sinR),
+                                            end = Offset(cx + outerR * cosR, cy + outerR * sinR),
+                                            color = if (deg == 0) Color(0xFFE05252) else outlineCol,
+                                            strokeWidth = if (deg == 0) 7f else if (isMajor) 4f else 2f
+                                        )
+                                    }
+                                    onDrawBehind {
+                                        for (tick in ticks) {
+                                            drawLine(
+                                                color = tick.color,
+                                                start = tick.start,
+                                                end = tick.end,
+                                                strokeWidth = tick.strokeWidth,
+                                                cap = StrokeCap.Round
+                                            )
+                                        }
+                                    }
                                 }
-                                drawPath(
-                                    path = pointerPath,
-                                    color = if (isAligned) EmeraldAligned else primaryCol
-                                )
+                        )
 
-                                // Kaaba golden-rimmed square indicator at tip
-                                val kaabaCenterY = cy - radius * 0.77f
-                                drawCircle(
-                                    color = if (isAligned) EmeraldAligned else secondaryCol,
-                                    radius = 22f,
-                                    center = Offset(cx, kaabaCenterY)
-                                )
-                                drawRect(
-                                    color = Color(0xFF1A1510),
-                                    topLeft = Offset(cx - 10f, kaabaCenterY - 10f),
-                                    size = androidx.compose.ui.geometry.Size(20f, 20f)
-                                )
-                                drawLine(
-                                    color = Color(0xFFE7BD65),
-                                    start = Offset(cx - 10f, kaabaCenterY - 3f),
-                                    end = Offset(cx + 10f, kaabaCenterY - 3f),
-                                    strokeWidth = 3f
-                                )
-                            }
-
-                            // Center hub
-                            drawCircle(
-                                color = onSurfaceCol.copy(alpha = 0.12f),
-                                radius = 24f,
-                                center = Offset(cx, cy)
-                            )
-                        }
+                        // Layer 3: GPU-rotated Qibla pointer & Kaaba tip indicator (Path cached per size)
+                        Spacer(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { rotationZ = animatedNeedle }
+                                .drawWithCache {
+                                    val cx = size.width / 2f
+                                    val cy = size.height / 2f
+                                    val radius = size.minDimension / 2f - 14f
+                                    val pointerPath = Path().apply {
+                                        moveTo(cx, cy - radius * 0.72f)
+                                        lineTo(cx - 22f, cy - 10f)
+                                        lineTo(cx, cy + 28f)
+                                        lineTo(cx + 22f, cy - 10f)
+                                        close()
+                                    }
+                                    val kaabaCenterY = cy - radius * 0.77f
+                                    val kaabaCenter = Offset(cx, kaabaCenterY)
+                                    val kaabaTopLeft = Offset(cx - 10f, kaabaCenterY - 10f)
+                                    val kaabaSize = androidx.compose.ui.geometry.Size(20f, 20f)
+                                    val bandStart = Offset(cx - 10f, kaabaCenterY - 3f)
+                                    val bandEnd = Offset(cx + 10f, kaabaCenterY - 3f)
+                                    onDrawBehind {
+                                        drawPath(
+                                            path = pointerPath,
+                                            color = pointerColor
+                                        )
+                                        drawCircle(
+                                            color = tipBgColor,
+                                            radius = 22f,
+                                            center = kaabaCenter
+                                        )
+                                        drawRect(
+                                            color = Color(0xFF1A1510),
+                                            topLeft = kaabaTopLeft,
+                                            size = kaabaSize
+                                        )
+                                        drawLine(
+                                            color = Color(0xFFE7BD65),
+                                            start = bandStart,
+                                            end = bandEnd,
+                                            strokeWidth = 3f
+                                        )
+                                    }
+                                }
+                        )
 
                         Surface(
-                            shape = ScallopedStarShape(lobes = 8, depthFraction = 0.1f),
+                            shape = hubStarShape,
                             color = if (isAligned) EmeraldAligned else MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.size(56.dp)
                         ) {
@@ -602,3 +657,10 @@ private fun GreatCircleMapCard(
         }
     }
 }
+
+private data class DialTick(
+    val start: Offset,
+    val end: Offset,
+    val color: Color,
+    val strokeWidth: Float
+)
