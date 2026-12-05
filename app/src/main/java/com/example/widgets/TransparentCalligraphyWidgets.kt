@@ -30,6 +30,7 @@ import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.unit.ColorProvider
 import com.example.MihrabApplication
 import com.example.data.azkar.AzkarRepository
+import com.example.data.preferences.WidgetLabelIds
 import com.example.domain.calendar.HijriCalendarEngine
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
@@ -71,7 +72,7 @@ class CalligraphyMonthWidget : GlanceAppWidget() {
                 heightPx = heightPx,
                 today = today,
                 hijri = hijri,
-                showBottomDate = prefs.monthWidgetShowBottomDate,
+                showBottomDate = prefs.isWidgetLabelVisible(WidgetLabelIds.CALLIGRAPHY_MONTH),
                 colors = palette
             )
             val contentDesc = "${today.dayOfMonth} ${WidgetShapeRenderer.gregorianMonthPlainAr(today.monthValue)}, " +
@@ -139,6 +140,7 @@ class TransparentQuranVerseWidget : GlanceAppWidget() {
                 widthPx = widthPx,
                 heightPx = heightPx,
                 verse = verse,
+                showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.CALLIGRAPHY_QURAN),
                 colors = palette
             )
             val tapAction = actionRunCallback<ChangeQuranVerseAction>()
@@ -204,7 +206,7 @@ class CalligraphyWeekdayWidget : GlanceAppWidget() {
                 heightPx = heightPx,
                 today = today,
                 hijri = hijri,
-                showBottomDate = prefs.weekdayWidgetShowBottomDate,
+                showBottomDate = prefs.isWidgetLabelVisible(WidgetLabelIds.CALLIGRAPHY_WEEKDAY),
                 colors = palette
             )
             val contentDesc = "${WidgetShapeRenderer.weekdayPlainAr(today.dayOfWeek)} — " +

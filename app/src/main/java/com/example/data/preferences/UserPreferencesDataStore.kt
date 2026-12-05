@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.core.i18n.AppLanguage
 import com.example.domain.prayer.AsrMethod
@@ -20,9 +21,57 @@ import com.example.ui.theme.AppColorPalette
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import java.io.File
 import java.util.Locale
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "mihrab_prefs")
+
+object WidgetLabelIds {
+    const val TASBIH = "tasbih"
+    const val ADHKAR = "adhkar"
+    const val HADITH = "hadith"
+    const val CALLIGRAPHY_PRAYER = "calligraphy_prayer"
+    const val CALLIGRAPHY_MONTH = "calligraphy_month"
+    const val CALLIGRAPHY_WEEKDAY = "calligraphy_weekday"
+    const val THULUTH_WEEKDAY_SQUARE = "thuluth_weekday_square"
+    const val THULUTH_GREGORIAN_SQUARE = "thuluth_gregorian_square"
+    const val THULUTH_HIJRI_SQUARE = "thuluth_hijri_square"
+    const val MODERN_HIJRI_ENGLISH = "modern_hijri_english"
+    const val MODERN_GREGORIAN_ENGLISH = "modern_gregorian_english"
+    const val CALLIGRAPHY_QURAN = "calligraphy_quran"
+    const val NEXT_PRAYER = "next_prayer"
+    const val TIMETABLE = "timetable"
+    const val HIJRI_DATE = "hijri_date"
+    const val DAY_CARD = "day_card"
+    const val QIBLA_CIRCLE = "qibla_circle"
+    const val QURAN_CLASSIC = "quran_classic"
+    const val CALENDAR_GRID_WEEKDAY = "calendar_grid_weekday"
+    const val CALENDAR_GRID_MONTH_DAY = "calendar_grid_month_day"
+
+    val ALL: List<String> = listOf(
+        TASBIH,
+        ADHKAR,
+        HADITH,
+        CALLIGRAPHY_PRAYER,
+        CALLIGRAPHY_MONTH,
+        CALLIGRAPHY_WEEKDAY,
+        THULUTH_WEEKDAY_SQUARE,
+        THULUTH_GREGORIAN_SQUARE,
+        THULUTH_HIJRI_SQUARE,
+        MODERN_HIJRI_ENGLISH,
+        MODERN_GREGORIAN_ENGLISH,
+        CALLIGRAPHY_QURAN,
+        NEXT_PRAYER,
+        TIMETABLE,
+        HIJRI_DATE,
+        DAY_CARD,
+        QIBLA_CIRCLE,
+        QURAN_CLASSIC,
+        CALENDAR_GRID_WEEKDAY,
+        CALENDAR_GRID_MONTH_DAY
+    )
+}
 
 fun defaultSystemLanguage(locale: Locale = Locale.getDefault()): AppLanguage {
     val lang = locale.language.orEmpty()
@@ -90,6 +139,7 @@ data class UserPreferences(
     val quranWidgetVerseIndex: Int = 0,
     val monthWidgetShowBottomDate: Boolean = true,
     val weekdayWidgetShowBottomDate: Boolean = true,
+    val hiddenWidgetLabels: Set<String> = emptySet(),
     val tasbihWidgetDhikrIndex: Int = 0,
     val tasbihWidgetGoal: Int = 33,
     val tasbihWidgetCount: Int = 0,
@@ -104,9 +154,21 @@ data class UserPreferences(
         PrayerType.ISHA -> notifyIsha
         PrayerType.SUNRISE -> false
     }
+
+    fun isWidgetLabelVisible(widgetId: String): Boolean = when (widgetId) {
+        WidgetLabelIds.CALLIGRAPHY_MONTH ->
+            monthWidgetShowBottomDate && !hiddenWidgetLabels.contains(widgetId)
+        WidgetLabelIds.CALLIGRAPHY_WEEKDAY ->
+            weekdayWidgetShowBottomDate && !hiddenWidgetLabels.contains(widgetId)
+        else -> !hiddenWidgetLabels.contains(widgetId)
+    }
 }
 
 class UserPreferencesDataStore(private val context: Context) {
+
+    private val snapshotPrefs by lazy {
+        context.getSharedPreferences("mihrab_startup_snapshot", Context.MODE_PRIVATE)
+    }
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -153,6 +215,7 @@ class UserPreferencesDataStore(private val context: Context) {
         val QURAN_WIDGET_VERSE_INDEX = intPreferencesKey("quran_widget_verse_index")
         val MONTH_WIDGET_SHOW_BOTTOM_DATE = booleanPreferencesKey("month_widget_show_bottom_date")
         val WEEKDAY_WIDGET_SHOW_BOTTOM_DATE = booleanPreferencesKey("weekday_widget_show_bottom_date")
+        val HIDDEN_WIDGET_LABELS = stringSetPreferencesKey("hidden_widget_labels")
         val TASBIH_WIDGET_DHIKR_INDEX = intPreferencesKey("tasbih_widget_dhikr_index")
         val TASBIH_WIDGET_GOAL = intPreferencesKey("tasbih_widget_goal")
         val TASBIH_WIDGET_COUNT = intPreferencesKey("tasbih_widget_count")
@@ -160,8 +223,15 @@ class UserPreferencesDataStore(private val context: Context) {
         val HADITH_WIDGET_INDEX = intPreferencesKey("hadith_widget_index")
     }
 
-    val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { p ->
-        UserPreferences(
+    private fun mapPreferences(p: Preferences): UserPreferences {
+        val monthBottom = p[Keys.MONTH_WIDGET_SHOW_BOTTOM_DATE] ?: true
+        val weekdayBottom = p[Keys.WEEKDAY_WIDGET_SHOW_BOTTOM_DATE] ?: true
+        val hiddenLabels = (p[Keys.HIDDEN_WIDGET_LABELS] ?: emptySet()).toMutableSet().apply {
+            if (!monthBottom) add(WidgetLabelIds.CALLIGRAPHY_MONTH)
+            if (!weekdayBottom) add(WidgetLabelIds.CALLIGRAPHY_WEEKDAY)
+        }.toSet()
+
+        return UserPreferences(
             themeMode = enumOrDefault(p[Keys.THEME_MODE], ThemeMode.SYSTEM),
             dynamicColor = p[Keys.DYNAMIC_COLOR] ?: defaultDynamicColorEnabled(),
             amoledDark = p[Keys.AMOLED_DARK] ?: false,
@@ -206,14 +276,155 @@ class UserPreferencesDataStore(private val context: Context) {
             selectedReciterId = p[Keys.RECITER] ?: "ar.husary",
             tasbeehDailyGoal = p[Keys.TASBEEH_GOAL] ?: 100,
             quranWidgetVerseIndex = p[Keys.QURAN_WIDGET_VERSE_INDEX] ?: 0,
-            monthWidgetShowBottomDate = p[Keys.MONTH_WIDGET_SHOW_BOTTOM_DATE] ?: true,
-            weekdayWidgetShowBottomDate = p[Keys.WEEKDAY_WIDGET_SHOW_BOTTOM_DATE] ?: true,
+            monthWidgetShowBottomDate = monthBottom,
+            weekdayWidgetShowBottomDate = weekdayBottom,
+            hiddenWidgetLabels = hiddenLabels,
             tasbihWidgetDhikrIndex = (p[Keys.TASBIH_WIDGET_DHIKR_INDEX] ?: 0).coerceAtLeast(0),
             tasbihWidgetGoal = (p[Keys.TASBIH_WIDGET_GOAL] ?: 33).coerceIn(1, 10000),
             tasbihWidgetCount = (p[Keys.TASBIH_WIDGET_COUNT] ?: 0).coerceAtLeast(0),
             adhkarWidgetIndex = (p[Keys.ADHKAR_WIDGET_INDEX] ?: 0).coerceAtLeast(0),
             hadithWidgetIndex = (p[Keys.HADITH_WIDGET_INDEX] ?: 0).coerceAtLeast(0)
         )
+    }
+
+    val preferencesFlow: Flow<UserPreferences> = context.dataStore.data
+        .map { p -> mapPreferences(p) }
+        .onEach { prefs -> writeStartupSnapshot(prefs) }
+
+    fun hasLegacyDataStoreFile(): Boolean =
+        runCatching { File(context.filesDir, "datastore/mihrab_prefs.preferences_pb").exists() }
+            .getOrDefault(false)
+
+    fun readStartupSnapshotOrNull(): UserPreferences? = runCatching {
+        val sp = snapshotPrefs
+        if (!sp.getBoolean("initialized", false)) return null
+        val defaultLang = defaultSystemLanguage(resolveContextLocale(context))
+        val monthBottom = sp.getBoolean("month_bottom_date", true)
+        val weekdayBottom = sp.getBoolean("weekday_bottom_date", true)
+        val hidden = (sp.getStringSet("hidden_widget_labels", emptySet()) ?: emptySet())
+            .toMutableSet()
+            .apply {
+                if (!monthBottom) add(WidgetLabelIds.CALLIGRAPHY_MONTH)
+                if (!weekdayBottom) add(WidgetLabelIds.CALLIGRAPHY_WEEKDAY)
+            }
+            .toSet()
+
+        UserPreferences(
+            themeMode = enumOrDefault(sp.getString("theme_mode", null), ThemeMode.SYSTEM),
+            dynamicColor = sp.getBoolean("dynamic_color", defaultDynamicColorEnabled()),
+            amoledDark = sp.getBoolean("amoled_dark", false),
+            palette = enumOrDefault(sp.getString("palette", null), AppColorPalette.TWILIGHT_PLUM),
+            language = enumOrDefault(sp.getString("language", null), defaultLang),
+            calculationMethod = enumOrDefault(sp.getString("calc_method", null), CalculationMethod.MWL),
+            asrMethod = enumOrDefault(sp.getString("asr_method", null), AsrMethod.STANDARD),
+            highLatitudeRule = enumOrDefault(sp.getString("high_lat", null), HighLatitudeRule.MIDDLE_OF_NIGHT),
+            offsets = PrayerOffsets(
+                fajr = sp.getInt("offset_fajr", 0),
+                sunrise = sp.getInt("offset_sunrise", 0),
+                dhuhr = sp.getInt("offset_dhuhr", 0),
+                asr = sp.getInt("offset_asr", 0),
+                maghrib = sp.getInt("offset_maghrib", 0),
+                isha = sp.getInt("offset_isha", 0)
+            ),
+            use24Hour = sp.getBoolean("use_24h", false),
+            hijriOffsetDays = sp.getInt("hijri_offset", 0),
+            latitude = java.lang.Double.longBitsToDouble(
+                sp.getLong("lat_bits", java.lang.Double.doubleToRawLongBits(21.422487))
+            ),
+            longitude = java.lang.Double.longBitsToDouble(
+                sp.getLong("lon_bits", java.lang.Double.doubleToRawLongBits(39.826206))
+            ),
+            cityName = sp.getString("city", null) ?: "Makkah",
+            countryName = sp.getString("country", null) ?: "Saudi Arabia",
+            timezoneId = sp.getString("timezone", null) ?: "Asia/Riyadh",
+            isGpsLocation = sp.getBoolean("is_gps", false),
+            hasExplicitLocation = sp.getBoolean("has_explicit_loc", false),
+            notifyFajr = sp.getBoolean("notify_fajr", true),
+            notifyDhuhr = sp.getBoolean("notify_dhuhr", true),
+            notifyAsr = sp.getBoolean("notify_asr", true),
+            notifyMaghrib = sp.getBoolean("notify_maghrib", true),
+            notifyIsha = sp.getBoolean("notify_isha", true),
+            adhanStyle = enumOrDefault(sp.getString("adhan_style", null), AdhanSoundStyle.MAQAM_HIJAZ),
+            vibrationEnabled = sp.getBoolean("vibration", true),
+            reminderMinutesBefore = sp.getInt("reminder_min", 10),
+            quranFontSizeSp = sp.getFloat("quran_font", 28f),
+            quranNightMode = sp.getBoolean("quran_night", false),
+            showTranslation = sp.getBoolean("show_translation", true),
+            quranMushafMode = sp.getBoolean("quran_mushaf_mode", true),
+            quranSimpleScript = sp.getBoolean("quran_simple_script", false),
+            lastReadSurah = sp.getInt("last_surah", 1),
+            lastReadAyah = sp.getInt("last_ayah", 1),
+            lastReadPage = sp.getInt("last_read_page", 1).coerceIn(1, 604),
+            selectedReciterId = sp.getString("reciter", null) ?: "ar.husary",
+            tasbeehDailyGoal = sp.getInt("tasbeeh_goal", 100),
+            quranWidgetVerseIndex = sp.getInt("quran_widget_verse_index", 0),
+            monthWidgetShowBottomDate = monthBottom,
+            weekdayWidgetShowBottomDate = weekdayBottom,
+            hiddenWidgetLabels = hidden,
+            tasbihWidgetDhikrIndex = sp.getInt("tasbih_widget_dhikr_index", 0).coerceAtLeast(0),
+            tasbihWidgetGoal = sp.getInt("tasbih_widget_goal", 33).coerceIn(1, 10000),
+            tasbihWidgetCount = sp.getInt("tasbih_widget_count", 0).coerceAtLeast(0),
+            adhkarWidgetIndex = sp.getInt("adhkar_widget_index", 0).coerceAtLeast(0),
+            hadithWidgetIndex = sp.getInt("hadith_widget_index", 0).coerceAtLeast(0)
+        )
+    }.getOrNull()
+
+    private fun writeStartupSnapshot(prefs: UserPreferences) {
+        runCatching {
+            snapshotPrefs.edit()
+                .putBoolean("initialized", true)
+                .putString("theme_mode", prefs.themeMode.name)
+                .putBoolean("dynamic_color", prefs.dynamicColor)
+                .putBoolean("amoled_dark", prefs.amoledDark)
+                .putString("palette", prefs.palette.name)
+                .putString("language", prefs.language.name)
+                .putString("calc_method", prefs.calculationMethod.name)
+                .putString("asr_method", prefs.asrMethod.name)
+                .putString("high_lat", prefs.highLatitudeRule.name)
+                .putInt("offset_fajr", prefs.offsets.fajr)
+                .putInt("offset_sunrise", prefs.offsets.sunrise)
+                .putInt("offset_dhuhr", prefs.offsets.dhuhr)
+                .putInt("offset_asr", prefs.offsets.asr)
+                .putInt("offset_maghrib", prefs.offsets.maghrib)
+                .putInt("offset_isha", prefs.offsets.isha)
+                .putBoolean("use_24h", prefs.use24Hour)
+                .putInt("hijri_offset", prefs.hijriOffsetDays)
+                .putLong("lat_bits", java.lang.Double.doubleToRawLongBits(prefs.latitude))
+                .putLong("lon_bits", java.lang.Double.doubleToRawLongBits(prefs.longitude))
+                .putString("city", prefs.cityName)
+                .putString("country", prefs.countryName)
+                .putString("timezone", prefs.timezoneId)
+                .putBoolean("is_gps", prefs.isGpsLocation)
+                .putBoolean("has_explicit_loc", prefs.hasExplicitLocation)
+                .putBoolean("notify_fajr", prefs.notifyFajr)
+                .putBoolean("notify_dhuhr", prefs.notifyDhuhr)
+                .putBoolean("notify_asr", prefs.notifyAsr)
+                .putBoolean("notify_maghrib", prefs.notifyMaghrib)
+                .putBoolean("notify_isha", prefs.notifyIsha)
+                .putString("adhan_style", prefs.adhanStyle.name)
+                .putBoolean("vibration", prefs.vibrationEnabled)
+                .putInt("reminder_min", prefs.reminderMinutesBefore)
+                .putFloat("quran_font", prefs.quranFontSizeSp)
+                .putBoolean("quran_night", prefs.quranNightMode)
+                .putBoolean("show_translation", prefs.showTranslation)
+                .putBoolean("quran_mushaf_mode", prefs.quranMushafMode)
+                .putBoolean("quran_simple_script", prefs.quranSimpleScript)
+                .putInt("last_surah", prefs.lastReadSurah)
+                .putInt("last_ayah", prefs.lastReadAyah)
+                .putInt("last_read_page", prefs.lastReadPage)
+                .putString("reciter", prefs.selectedReciterId)
+                .putInt("tasbeeh_goal", prefs.tasbeehDailyGoal)
+                .putInt("quran_widget_verse_index", prefs.quranWidgetVerseIndex)
+                .putBoolean("month_bottom_date", prefs.monthWidgetShowBottomDate)
+                .putBoolean("weekday_bottom_date", prefs.weekdayWidgetShowBottomDate)
+                .putStringSet("hidden_widget_labels", prefs.hiddenWidgetLabels.toSet())
+                .putInt("tasbih_widget_dhikr_index", prefs.tasbihWidgetDhikrIndex)
+                .putInt("tasbih_widget_goal", prefs.tasbihWidgetGoal)
+                .putInt("tasbih_widget_count", prefs.tasbihWidgetCount)
+                .putInt("adhkar_widget_index", prefs.adhkarWidgetIndex)
+                .putInt("hadith_widget_index", prefs.hadithWidgetIndex)
+                .apply()
+        }
     }
 
     suspend fun updateThemeMode(mode: ThemeMode) = edit { it[Keys.THEME_MODE] = mode.name }
@@ -247,12 +458,28 @@ class UserPreferencesDataStore(private val context: Context) {
         return nextIdx
     }
 
-    suspend fun updateMonthWidgetShowBottomDate(show: Boolean) = edit {
-        it[Keys.MONTH_WIDGET_SHOW_BOTTOM_DATE] = show
+    suspend fun updateMonthWidgetShowBottomDate(show: Boolean) = edit { prefs ->
+        prefs[Keys.MONTH_WIDGET_SHOW_BOTTOM_DATE] = show
+        val updatedHidden = (prefs[Keys.HIDDEN_WIDGET_LABELS] ?: emptySet()).toMutableSet()
+        if (show) updatedHidden.remove(WidgetLabelIds.CALLIGRAPHY_MONTH) else updatedHidden.add(WidgetLabelIds.CALLIGRAPHY_MONTH)
+        prefs[Keys.HIDDEN_WIDGET_LABELS] = updatedHidden
     }
 
-    suspend fun updateWeekdayWidgetShowBottomDate(show: Boolean) = edit {
-        it[Keys.WEEKDAY_WIDGET_SHOW_BOTTOM_DATE] = show
+    suspend fun updateWeekdayWidgetShowBottomDate(show: Boolean) = edit { prefs ->
+        prefs[Keys.WEEKDAY_WIDGET_SHOW_BOTTOM_DATE] = show
+        val updatedHidden = (prefs[Keys.HIDDEN_WIDGET_LABELS] ?: emptySet()).toMutableSet()
+        if (show) updatedHidden.remove(WidgetLabelIds.CALLIGRAPHY_WEEKDAY) else updatedHidden.add(WidgetLabelIds.CALLIGRAPHY_WEEKDAY)
+        prefs[Keys.HIDDEN_WIDGET_LABELS] = updatedHidden
+    }
+
+    suspend fun updateWidgetLabelVisible(widgetId: String, visible: Boolean) = edit { prefs ->
+        val updatedHidden = (prefs[Keys.HIDDEN_WIDGET_LABELS] ?: emptySet()).toMutableSet()
+        if (visible) updatedHidden.remove(widgetId) else updatedHidden.add(widgetId)
+        prefs[Keys.HIDDEN_WIDGET_LABELS] = updatedHidden
+        when (widgetId) {
+            WidgetLabelIds.CALLIGRAPHY_MONTH -> prefs[Keys.MONTH_WIDGET_SHOW_BOTTOM_DATE] = visible
+            WidgetLabelIds.CALLIGRAPHY_WEEKDAY -> prefs[Keys.WEEKDAY_WIDGET_SHOW_BOTTOM_DATE] = visible
+        }
     }
 
     suspend fun toggleMonthWidgetBottomDate(): Boolean {
@@ -261,6 +488,9 @@ class UserPreferencesDataStore(private val context: Context) {
             val current = prefs[Keys.MONTH_WIDGET_SHOW_BOTTOM_DATE] ?: true
             nextValue = !current
             prefs[Keys.MONTH_WIDGET_SHOW_BOTTOM_DATE] = nextValue
+            val updatedHidden = (prefs[Keys.HIDDEN_WIDGET_LABELS] ?: emptySet()).toMutableSet()
+            if (nextValue) updatedHidden.remove(WidgetLabelIds.CALLIGRAPHY_MONTH) else updatedHidden.add(WidgetLabelIds.CALLIGRAPHY_MONTH)
+            prefs[Keys.HIDDEN_WIDGET_LABELS] = updatedHidden
         }
         return nextValue
     }
@@ -271,6 +501,9 @@ class UserPreferencesDataStore(private val context: Context) {
             val current = prefs[Keys.WEEKDAY_WIDGET_SHOW_BOTTOM_DATE] ?: true
             nextValue = !current
             prefs[Keys.WEEKDAY_WIDGET_SHOW_BOTTOM_DATE] = nextValue
+            val updatedHidden = (prefs[Keys.HIDDEN_WIDGET_LABELS] ?: emptySet()).toMutableSet()
+            if (nextValue) updatedHidden.remove(WidgetLabelIds.CALLIGRAPHY_WEEKDAY) else updatedHidden.add(WidgetLabelIds.CALLIGRAPHY_WEEKDAY)
+            prefs[Keys.HIDDEN_WIDGET_LABELS] = updatedHidden
         }
         return nextValue
     }
@@ -400,7 +633,8 @@ class UserPreferencesDataStore(private val context: Context) {
     }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
-        context.dataStore.edit(block)
+        val committed = context.dataStore.edit(block)
+        writeStartupSnapshot(mapPreferences(committed))
     }
 
     private inline fun <reified T : Enum<T>> enumOrDefault(raw: String?, default: T): T {

@@ -37,6 +37,7 @@ import androidx.glance.unit.ColorProvider
 import com.example.MihrabApplication
 import com.example.core.i18n.AppLanguage
 import com.example.core.util.FormattingUtils
+import com.example.data.preferences.WidgetLabelIds
 import com.example.domain.calendar.HijriCalendarEngine
 import com.example.domain.calendar.HijriDate
 import kotlinx.coroutines.flow.first
@@ -77,6 +78,7 @@ class HijriDateWidget : GlanceAppWidget() {
                     monthName = monthName,
                     gregorianLabel = gregorianLabel,
                     occasionText = occasionText,
+                    showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.HIJRI_DATE),
                     isArabic = isArabic,
                     isTiny = isTiny,
                     isTall = isTall,
@@ -94,6 +96,7 @@ class HijriDateWidget : GlanceAppWidget() {
         monthName: String,
         gregorianLabel: String,
         occasionText: String,
+        showLabel: Boolean,
         isArabic: Boolean,
         isTiny: Boolean,
         isTall: Boolean,
@@ -184,26 +187,28 @@ class HijriDateWidget : GlanceAppWidget() {
                         )
                     }
                 }
-                Spacer(modifier = GlanceModifier.height(8.dp))
-                Text(
-                    text = gregorianLabel,
-                    style = TextStyle(
-                        color = ColorProvider(palette.onSurfaceVariantColor),
-                        fontSize = 11.sp
-                    ),
-                    maxLines = 1
-                )
-                if (occasionText.isNotBlank()) {
-                    Spacer(modifier = GlanceModifier.height(2.dp))
+                if (showLabel) {
+                    Spacer(modifier = GlanceModifier.height(8.dp))
                     Text(
-                        text = occasionText,
+                        text = gregorianLabel,
                         style = TextStyle(
-                            color = ColorProvider(palette.primaryColor),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
+                            color = ColorProvider(palette.onSurfaceVariantColor),
+                            fontSize = 11.sp
                         ),
                         maxLines = 1
                     )
+                    if (occasionText.isNotBlank()) {
+                        Spacer(modifier = GlanceModifier.height(2.dp))
+                        Text(
+                            text = occasionText,
+                            style = TextStyle(
+                                color = ColorProvider(palette.primaryColor),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         } else {
@@ -237,14 +242,16 @@ class HijriDateWidget : GlanceAppWidget() {
                         ),
                         maxLines = 1
                     )
-                    Text(
-                        text = line2,
-                        style = TextStyle(
-                            color = ColorProvider(palette.primaryContainerColor),
-                            fontSize = fs2.sp
-                        ),
-                        maxLines = 1
-                    )
+                    if (showLabel) {
+                        Text(
+                            text = line2,
+                            style = TextStyle(
+                                color = ColorProvider(palette.primaryContainerColor),
+                                fontSize = fs2.sp
+                            ),
+                            maxLines = 1
+                        )
+                    }
                 }
                 Spacer(modifier = GlanceModifier.width(6.dp))
                 Box(

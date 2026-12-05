@@ -25,6 +25,7 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.example.MihrabApplication
+import com.example.data.preferences.WidgetLabelIds
 import kotlinx.coroutines.flow.first
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -57,6 +58,7 @@ class DayCardWidget : GlanceAppWidget() {
             val dayName = arabicDayName(today.dayOfWeek)
             val dateText = "%02d / %02d / %d".format(today.dayOfMonth, today.monthValue, today.year)
             val palette = WidgetThemeResolver.resolve(context, prefs)
+            val showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.DAY_CARD)
 
             GlanceTheme {
                 Column(
@@ -79,16 +81,18 @@ class DayCardWidget : GlanceAppWidget() {
                         ),
                         maxLines = 1
                     )
-                    Text(
-                        text = dateText,
-                        style = TextStyle(
-                            color = ColorProvider(palette.primaryColor),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center
-                        ),
-                        maxLines = 1
-                    )
+                    if (showLabel) {
+                        Text(
+                            text = dateText,
+                            style = TextStyle(
+                                color = ColorProvider(palette.primaryColor),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center
+                            ),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

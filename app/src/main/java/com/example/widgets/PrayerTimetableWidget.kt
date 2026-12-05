@@ -38,6 +38,7 @@ import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.ArabicStrings
 import com.example.core.i18n.EnglishStrings
 import com.example.core.util.FormattingUtils
+import com.example.data.preferences.WidgetLabelIds
 import com.example.domain.calendar.HijriCalendarEngine
 import com.example.domain.prayer.PrayerTimeCalculator
 import com.example.domain.prayer.PrayerType
@@ -107,6 +108,7 @@ class PrayerTimetableWidget : GlanceAppWidget() {
                 PrayerTimetableContent(
                     city = prefs.cityName,
                     hijri = hijri,
+                    showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.TIMETABLE),
                     chips = chips,
                     isTall = isTall,
                     isCompactWidth = isCompactWidth,
@@ -121,6 +123,7 @@ class PrayerTimetableWidget : GlanceAppWidget() {
     private fun PrayerTimetableContent(
         city: String,
         hijri: String,
+        showLabel: Boolean,
         chips: List<TimetableChipData>,
         isTall: Boolean,
         isCompactWidth: Boolean,
@@ -137,36 +140,38 @@ class PrayerTimetableWidget : GlanceAppWidget() {
                     .clickable(clickAction)
                     .padding(12.dp)
             ) {
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = city,
-                        style = TextStyle(
-                            color = ColorProvider(palette.onPrimaryContainerColor),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = 1
-                    )
-                    Spacer(modifier = GlanceModifier.defaultWeight())
-                    Text(
-                        text = hijri,
-                        style = TextStyle(
-                            color = ColorProvider(palette.primaryColor),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        maxLines = 1
-                    )
+                if (showLabel) {
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = city,
+                            style = TextStyle(
+                                color = ColorProvider(palette.onPrimaryContainerColor),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1
+                        )
+                        Spacer(modifier = GlanceModifier.defaultWeight())
+                        Text(
+                            text = hijri,
+                            style = TextStyle(
+                                color = ColorProvider(palette.primaryColor),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 Column(
                     modifier = GlanceModifier
                         .fillMaxWidth()
                         .defaultWeight()
-                        .padding(top = 6.dp)
+                        .padding(top = if (showLabel) 6.dp else 0.dp)
                 ) {
                     chips.forEachIndexed { idx, chip ->
                         val rowBg = if (chip.isNext) palette.primaryColor else palette.primaryContainerColor

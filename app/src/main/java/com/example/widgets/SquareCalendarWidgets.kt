@@ -28,6 +28,7 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
 import androidx.glance.unit.ColorProvider
 import com.example.MihrabApplication
+import com.example.data.preferences.WidgetLabelIds
 import com.example.domain.calendar.HijriCalendarEngine
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
@@ -95,7 +96,8 @@ class ThuluthWeekdaySquareWidget : GlanceAppWidget() {
                 context = context,
                 sizePx = sizePx,
                 today = today,
-                colors = palette
+                colors = palette,
+                showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.THULUTH_WEEKDAY_SQUARE)
             )
             val desc = "${WidgetShapeRenderer.weekdayPlainAr(today.dayOfWeek)} " +
                 "${today.dayOfMonth} ${WidgetShapeRenderer.gregorianMonthPlainAr(today.monthValue)}"
@@ -143,7 +145,8 @@ class ThuluthGregorianSquareWidget : GlanceAppWidget() {
                 today = today,
                 hijri = hijri,
                 isHijri = false,
-                colors = palette
+                colors = palette,
+                showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.THULUTH_GREGORIAN_SQUARE)
             )
             val desc = "${today.dayOfMonth} ${WidgetShapeRenderer.gregorianMonthPlainAr(today.monthValue)}"
 
@@ -190,7 +193,8 @@ class ThuluthHijriSquareWidget : GlanceAppWidget() {
                 today = today,
                 hijri = hijri,
                 isHijri = true,
-                colors = palette
+                colors = palette,
+                showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.THULUTH_HIJRI_SQUARE)
             )
             val desc = "${hijri.day} ${HijriCalendarEngine.monthName(hijri.month, true)}"
 
@@ -237,7 +241,8 @@ class ModernHijriEnglishWidget : GlanceAppWidget() {
                 today = today,
                 hijri = hijri,
                 isHijri = true,
-                colors = palette
+                colors = palette,
+                showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.MODERN_HIJRI_ENGLISH)
             )
             val desc = "${hijri.day} ${WidgetShapeRenderer.hijriMonthShortEn(hijri.month)}"
 
@@ -284,7 +289,8 @@ class ModernGregorianEnglishWidget : GlanceAppWidget() {
                 today = today,
                 hijri = hijri,
                 isHijri = false,
-                colors = palette
+                colors = palette,
+                showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.MODERN_GREGORIAN_ENGLISH)
             )
             val desc = "${today.dayOfMonth} ${WidgetShapeRenderer.gregorianMonthShortEn(today.monthValue)}"
 

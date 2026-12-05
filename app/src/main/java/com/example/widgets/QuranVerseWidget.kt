@@ -46,6 +46,7 @@ import com.example.MihrabApplication
 import com.example.core.i18n.AppLanguage
 import com.example.data.azkar.AzkarRepository
 import com.example.data.azkar.DailyVerseItem
+import com.example.data.preferences.WidgetLabelIds
 import kotlinx.coroutines.flow.first
 
 internal val GLANCE_VERSE_INDEX_KEY = intPreferencesKey("glance_verse_index")
@@ -120,6 +121,7 @@ class QuranVerseWidget : GlanceAppWidget() {
                 QuranVerseContent(
                     verse = verse,
                     isArabic = isArabic,
+                    showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.QURAN_CLASSIC),
                     isTall = isTall,
                     isNarrow = isNarrow,
                     palette = palette
@@ -132,6 +134,7 @@ class QuranVerseWidget : GlanceAppWidget() {
     private fun QuranVerseContent(
         verse: DailyVerseItem,
         isArabic: Boolean,
+        showLabel: Boolean,
         isTall: Boolean,
         isNarrow: Boolean,
         palette: ResolvedWidgetPalette
@@ -197,18 +200,20 @@ class QuranVerseWidget : GlanceAppWidget() {
                         )
                     }
 
-                    Spacer(modifier = GlanceModifier.height(2.dp))
+                    if (showLabel) {
+                        Spacer(modifier = GlanceModifier.height(2.dp))
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = if (isArabic) "${verse.referenceAr} • اضغط للتغيير" else "${verse.referenceEn} • Tap for next",
-                            style = TextStyle(
-                                color = ColorProvider(palette.primaryColor),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            maxLines = 1
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = if (isArabic) "${verse.referenceAr} • اضغط للتغيير" else "${verse.referenceEn} • Tap for next",
+                                style = TextStyle(
+                                    color = ColorProvider(palette.primaryColor),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }

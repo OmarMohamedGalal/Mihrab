@@ -60,6 +60,7 @@ import com.example.core.i18n.EnglishStrings
 import com.example.data.azkar.AzkarCategory
 import com.example.data.azkar.AzkarItem
 import com.example.data.azkar.AzkarRepository
+import com.example.data.preferences.WidgetLabelIds
 import com.example.domain.prayer.PrayerTimeCalculator
 import com.example.domain.prayer.PrayerType
 import kotlinx.coroutines.flow.first
@@ -147,6 +148,7 @@ class TasbihWidget : GlanceAppWidget() {
             val isCompact = size.width < 145.dp || size.height < 145.dp
             val goalReached = count >= goal
             val counterText = String.format(Locale.ENGLISH, "%03d", count)
+            val showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.TASBIH)
             val watermark = WidgetShapeRenderer.createTasbihCornerWatermarkBitmap(360, palette)
 
             GlanceTheme {
@@ -171,33 +173,35 @@ class TasbihWidget : GlanceAppWidget() {
                             .padding(horizontal = if (isCompact) 10.dp else 14.dp, vertical = if (isCompact) 10.dp else 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(
-                            modifier = GlanceModifier
-                                .fillMaxWidth()
-                                .clickable(actionRunCallback<CycleTasbihWidgetDhikrAction>())
-                                .padding(vertical = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = if (isArabic) dhikr.labelAr else dhikr.labelEn,
-                                style = TextStyle(
-                                    color = ColorProvider(palette.onSurfaceVariantColor),
-                                    fontSize = if (isCompact) 12.sp else 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    textAlign = TextAlign.Center
-                                ),
-                                maxLines = 1
-                            )
-                            Text(
-                                text = if (goalReached) "✓ $count / $goal" else "$count / $goal",
-                                style = TextStyle(
-                                    color = ColorProvider(if (goalReached) palette.primaryColor else palette.onSurfaceVariantColor),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    textAlign = TextAlign.Center
-                                ),
-                                maxLines = 1
-                            )
+                        if (showLabel) {
+                            Column(
+                                modifier = GlanceModifier
+                                    .fillMaxWidth()
+                                    .clickable(actionRunCallback<CycleTasbihWidgetDhikrAction>())
+                                    .padding(vertical = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = if (isArabic) dhikr.labelAr else dhikr.labelEn,
+                                    style = TextStyle(
+                                        color = ColorProvider(palette.onSurfaceVariantColor),
+                                        fontSize = if (isCompact) 12.sp else 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        textAlign = TextAlign.Center
+                                    ),
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = if (goalReached) "✓ $count / $goal" else "$count / $goal",
+                                    style = TextStyle(
+                                        color = ColorProvider(if (goalReached) palette.primaryColor else palette.onSurfaceVariantColor),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        textAlign = TextAlign.Center
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
                         }
 
                         Spacer(modifier = GlanceModifier.defaultWeight())
@@ -336,7 +340,8 @@ class AdhkarCardWidget : GlanceAppWidget() {
                 heightPx = bitmapH,
                 arabicText = dhikrText,
                 footerLabel = footer,
-                colors = palette
+                colors = palette,
+                showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.ADHKAR)
             )
 
             GlanceTheme {
@@ -456,7 +461,8 @@ class HadithCardWidget : GlanceAppWidget() {
                 heightPx = bitmapH,
                 hadithArabic = hadith.arabicText,
                 sourceLabel = hadith.sourceAr,
-                colors = palette
+                colors = palette,
+                showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.HADITH)
             )
 
             GlanceTheme {
@@ -572,6 +578,7 @@ class CalligraphyPrayerWidget : GlanceAppWidget() {
                     size = size,
                     palette = palette,
                     cityName = prefs.cityName,
+                    showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.CALLIGRAPHY_PRAYER),
                     nextPrayerType = next.nextPrayer,
                     nextTimeShort = nextTimeShort,
                     remainingMillis = remainingMillis,
@@ -589,6 +596,7 @@ class CalligraphyPrayerWidget : GlanceAppWidget() {
         size: DpSize,
         palette: ResolvedWidgetPalette,
         cityName: String,
+        showLabel: Boolean,
         nextPrayerType: PrayerType,
         nextTimeShort: String,
         remainingMillis: Long,
@@ -642,16 +650,18 @@ class CalligraphyPrayerWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = GlanceModifier.defaultWeight()) {
-                    Text(
-                        text = "➤  $cityName",
-                        style = TextStyle(
-                            color = ColorProvider(palette.onSurfaceVariantColor),
-                            fontSize = if (isNarrow) 11.sp else 12.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        maxLines = 1
-                    )
-                    Spacer(modifier = GlanceModifier.height(2.dp))
+                    if (showLabel) {
+                        Text(
+                            text = "➤  $cityName",
+                            style = TextStyle(
+                                color = ColorProvider(palette.onSurfaceVariantColor),
+                                fontSize = if (isNarrow) 11.sp else 12.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            maxLines = 1
+                        )
+                        Spacer(modifier = GlanceModifier.height(2.dp))
+                    }
                     AndroidRemoteViews(remoteViews = chronometerViews)
                     Spacer(modifier = GlanceModifier.height(1.dp))
                     Text(

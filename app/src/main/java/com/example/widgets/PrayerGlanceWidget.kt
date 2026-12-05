@@ -45,6 +45,7 @@ import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.ArabicStrings
 import com.example.core.i18n.EnglishStrings
 import com.example.core.util.FormattingUtils
+import com.example.data.preferences.WidgetLabelIds
 import com.example.domain.prayer.PrayerTimeCalculator
 import com.example.domain.prayer.PrayerType
 import kotlinx.coroutines.flow.first
@@ -123,6 +124,8 @@ class PrayerGlanceWidget : GlanceAppWidget() {
                     size = size,
                     palette = palette,
                     isArabic = isArabic,
+                    cityName = prefs.cityName,
+                    showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.NEXT_PRAYER),
                     prayerName = nextPrayerName,
                     prayerTime = nextPrayerTime,
                     remainingMillis = remainingMillis,
@@ -159,6 +162,8 @@ class PrayerGlanceWidget : GlanceAppWidget() {
         size: DpSize,
         palette: ResolvedWidgetPalette,
         isArabic: Boolean,
+        cityName: String,
+        showLabel: Boolean,
         prayerName: String,
         prayerTime: String,
         remainingMillis: Long,
@@ -213,15 +218,33 @@ class PrayerGlanceWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = GlanceModifier.defaultWeight()) {
-                    Text(
-                        text = prayerName,
-                        style = TextStyle(
-                            color = ColorProvider(palette.primaryColor),
-                            fontSize = nameFontSize,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = 1
-                    )
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = prayerName,
+                            style = TextStyle(
+                                color = ColorProvider(palette.primaryColor),
+                                fontSize = nameFontSize,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1,
+                            modifier = GlanceModifier.defaultWeight()
+                        )
+                        if (showLabel && !isTiny) {
+                            Spacer(modifier = GlanceModifier.width(6.dp))
+                            Text(
+                                text = cityName,
+                                style = TextStyle(
+                                    color = ColorProvider(palette.onSurfaceVariantColor),
+                                    fontSize = if (isTall) 12.sp else 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
                     Spacer(modifier = GlanceModifier.height(1.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
