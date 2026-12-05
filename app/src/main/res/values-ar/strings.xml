@@ -36,4 +36,8 @@
     <string name="widget_hadith_card_desc">بطاقة حديث نبوي شريف بخط عربي أصيل — اضغط للحديث التالي</string>
     <string name="widget_calligraphy_prayer_label">شريط الصلوات بالثلث</string>
     <string name="widget_calligraphy_prayer_desc">شريط مواقيت الصلاة بخط الثلث مع العد التنازلي وشريط التقدم</string>
+    <string name="widget_calendar_grid_weekday_label">تقويم الشهر واليوم</string>
+    <string name="widget_calendar_grid_weekday_desc">ويدجت تقويم شهري مقسّم يعرض اسم اليوم مع التاريخ الهجري والميلادي — اضغط لفتح تقويم الهاتف</string>
+    <string name="widget_calendar_grid_month_day_label">تقويم الشهر ورقم اليوم</string>
+    <string name="widget_calendar_grid_month_day_desc">ويدجت تقويم شهري مقسّم يعرض الشهر ورقم اليوم مع اسم اليوم والتاريخ الهجري — اضغط لفتح تقويم الهاتف</string>
 </resources>

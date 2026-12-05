@@ -36,4 +36,8 @@
     <string name="widget_hadith_card_desc">Material 3 authentic Hadith card in classical script — tap to cycle</string>
     <string name="widget_calligraphy_prayer_label">Calligraphy Prayer Strip</string>
     <string name="widget_calligraphy_prayer_desc">Material 3 wide prayer strip with Thuluth calligraphy, live countdown, and progress bar</string>
+    <string name="widget_calendar_grid_weekday_label">Calendar Weekday Grid</string>
+    <string name="widget_calendar_grid_weekday_desc">Split monthly calendar grid with weekday spotlight and Gregorian &amp; Hijri dates — tap to open phone calendar</string>
+    <string name="widget_calendar_grid_month_day_label">Calendar Month &amp; Day Grid</string>
+    <string name="widget_calendar_grid_month_day_desc">Split monthly calendar grid with bold month &amp; day number and weekday &amp; Hijri date — tap to open phone calendar</string>
 </resources>

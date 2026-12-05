@@ -1,7 +1,10 @@
 package com.example.widgets
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -88,27 +91,160 @@ object WidgetDestinations {
         return actionStartActivity(openAppIntent(context, destination))
     }
 
+    private val OEM_CALENDAR_PACKAGES = listOf(
+        "com.miui.calendar",
+        "com.xiaomi.calendar",
+        "com.samsung.android.calendar",
+        "com.coloros.calendar",
+        "com.heytap.calendar",
+        "com.oppo.calendar",
+        "com.oplus.calendar",
+        "com.oneplus.calendar",
+        "com.bbk.calendar",
+        "com.vivo.calendar",
+        "com.huawei.calendar",
+        "com.hihonor.calendar",
+        "com.google.android.calendar",
+        "com.android.calendar",
+        "com.motorola.calendar",
+        "com.asus.calendar",
+        "com.sonymobile.calendar"
+    )
+
+    private fun isValidExternalTarget(context: Context, info: ResolveInfo?): Boolean {
+        val ai = info?.activityInfo ?: return false
+        val pkg = ai.packageName ?: return false
+        if (pkg == context.packageName || pkg == "android") return false
+        val cls = ai.name.orEmpty()
+        if (cls.contains("ResolverActivity", ignoreCase = true) ||
+            cls.contains("ChooserActivity", ignoreCase = true)
+        ) {
+            return false
+        }
+        return ai.exported
+    }
+
+    private fun pickPreferredCalendarResolve(
+        context: Context,
+        candidates: List<ResolveInfo>
+    ): ResolveInfo? {
+        val valid = candidates.filter { isValidExternalTarget(context, it) }
+        if (valid.isEmpty()) return null
+        return valid.firstOrNull { it.activityInfo.packageName in OEM_CALENDAR_PACKAGES }
+            ?: valid.first()
+    }
+
     fun openPhoneCalendarIntent(context: Context): Intent {
-        val mainCalendar = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_APP_CALENDAR)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }
-        val resolvedMain = runCatching { mainCalendar.resolveActivity(context.packageManager) }.getOrNull()
-        if (resolvedMain != null) {
-            return mainCalendar
-        }
+        val pm = context.packageManager
         val timeUri = CalendarContract.CONTENT_URI.buildUpon()
             .appendPath("time")
             .build()
-        val viewCalendar = Intent(Intent.ACTION_VIEW, timeUri).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+
+        // 1. Respect the phone's user-chosen default calendar for CalendarContract time view
+        val viewIntent = Intent(Intent.ACTION_VIEW, timeUri).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val resolvedView = runCatching { viewCalendar.resolveActivity(context.packageManager) }.getOrNull()
-        return if (resolvedView != null) viewCalendar else mainCalendar
+        val defaultView = runCatching {
+            pm.resolveActivity(viewIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        }.getOrNull()
+        if (isValidExternalTarget(context, defaultView)) {
+            val ai = defaultView!!.activityInfo
+            return Intent(Intent.ACTION_VIEW, timeUri).apply {
+                component = ComponentName(ai.packageName, ai.name)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+        }
+
+        // 2. Respect the phone's user-chosen default calendar for APP_CALENDAR category
+        val appCalIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_APP_CALENDAR)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val defaultAppCal = runCatching {
+            pm.resolveActivity(appCalIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        }.getOrNull()
+        if (isValidExternalTarget(context, defaultAppCal)) {
+            val ai = defaultAppCal!!.activityInfo
+            val launcherComponent = runCatching {
+                pm.getLaunchIntentForPackage(ai.packageName)?.component
+            }.getOrNull() ?: ComponentName(ai.packageName, ai.name)
+            return Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                addCategory(Intent.CATEGORY_APP_CALENDAR)
+                component = launcherComponent
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+        }
+
+        // 3. Query all installed calendar handlers without requiring CATEGORY_DEFAULT (handles MIUI / ColorOS)
+        val queriedAppCal = runCatching {
+            pm.queryIntentActivities(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR),
+                0
+            )
+        }.getOrDefault(emptyList())
+        pickPreferredCalendarResolve(context, queriedAppCal)?.let { resolved ->
+            val ai = resolved.activityInfo
+            val launcherComponent = runCatching {
+                pm.getLaunchIntentForPackage(ai.packageName)?.component
+            }.getOrNull() ?: ComponentName(ai.packageName, ai.name)
+            return Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                addCategory(Intent.CATEGORY_APP_CALENDAR)
+                component = launcherComponent
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+        }
+
+        val queriedView = runCatching {
+            pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, timeUri), 0)
+        }.getOrDefault(emptyList())
+        pickPreferredCalendarResolve(context, queriedView)?.let { resolved ->
+            val ai = resolved.activityInfo
+            return Intent(Intent.ACTION_VIEW, timeUri).apply {
+                component = ComponentName(ai.packageName, ai.name)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+        }
+
+        // 4. Direct OEM system calendar package launcher lookup (Xiaomi, Samsung, Oppo, Realme, OnePlus, Vivo, Huawei, Google, AOSP)
+        for (pkg in OEM_CALENDAR_PACKAGES) {
+            val launchIntent = runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull()
+            val comp = launchIntent?.component
+            if (comp != null && pkg != context.packageName) {
+                return Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                    addCategory(Intent.CATEGORY_APP_CALENDAR)
+                    component = comp
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+            }
+        }
+
+        // 5. Generic system fallback
+        return viewIntent
     }
 
     fun openPhoneCalendarAction(context: Context): Action {
         return actionStartActivity(openPhoneCalendarIntent(context))
+    }
+
+    fun openPhoneCalendar(context: Context): Boolean {
+        return runCatching {
+            context.startActivity(openPhoneCalendarIntent(context))
+            true
+        }.getOrElse {
+            runCatching {
+                val selector = Intent.makeMainSelectorActivity(
+                    Intent.ACTION_MAIN,
+                    Intent.CATEGORY_APP_CALENDAR
+                ).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                context.startActivity(selector)
+                true
+            }.getOrDefault(false)
+        }
     }
 }
 
@@ -897,6 +1033,7 @@ object WidgetShapeRenderer {
         widthPx: Int,
         heightPx: Int,
         verse: DailyVerseItem,
+        showLabel: Boolean = true,
         colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
     ): Bitmap {
         val w = widthPx.coerceIn(320, 1280)
@@ -923,7 +1060,7 @@ object WidgetShapeRenderer {
             textAlign = Paint.Align.CENTER
         }
 
-        var arFontSize = (h * 0.30f).coerceAtLeast(20f)
+        var arFontSize = (h * (if (showLabel) 0.30f else 0.34f)).coerceAtLeast(20f)
         var arLayout: StaticLayout
         var surahBounds: Rect
         var gapPx: Float
@@ -960,9 +1097,13 @@ object WidgetShapeRenderer {
 
             rosetteR = (surahBounds.height().toFloat().coerceAtLeast(16f) * 0.40f).coerceAtLeast(9f)
             rosetteGap = max(6f, rosetteR * 0.55f)
-            gapPx = max(6f, h * 0.055f)
+            gapPx = if (showLabel) max(6f, h * 0.055f) else 0f
 
-            val footerH = max(surahBounds.height().toFloat(), rosetteR * 2.2f) + max(10f, h * 0.055f)
+            val footerH = if (showLabel) {
+                max(surahBounds.height().toFloat(), rosetteR * 2.2f) + max(10f, h * 0.055f)
+            } else {
+                0f
+            }
             val totalH = arLayout.height.toFloat() + gapPx + footerH
             val bracketSpace = arFontSize * 1.25f
             val fitsHorizontally = (0 until arLayout.lineCount).all { lineIdx ->
@@ -986,7 +1127,11 @@ object WidgetShapeRenderer {
 
         val arHeight = arLayout.height.toFloat()
         val pillPadV = max(5f, h * 0.028f)
-        val footerH = max(surahBounds.height().toFloat(), rosetteR * 2.2f) + pillPadV * 2f
+        val footerH = if (showLabel) {
+            max(surahBounds.height().toFloat(), rosetteR * 2.2f) + pillPadV * 2f
+        } else {
+            0f
+        }
         val totalH = arHeight + gapPx + footerH
         val topY = ((h - totalH) * 0.5f).coerceAtLeast(h * 0.06f)
         val cx = w * 0.5f
@@ -1015,39 +1160,41 @@ object WidgetShapeRenderer {
         drawOrnateQuranBracket(canvas, startRightX, startCenterY, bracketH, openRightSide = true, paint = arPaint)
         drawOrnateQuranBracket(canvas, endLeftX, endCenterY, bracketH, openRightSide = false, paint = arPaint)
 
-        // Centered M3 tonal pill containing calligraphic Surah name + Ayah rosette medallion
-        val footerCenterY = topY + arHeight + gapPx + footerH * 0.5f
-        val surahW = max(surahPaint.measureText(surahGlyph), surahBounds.width().toFloat())
-        val rosetteD = rosetteR * 2f
-        val groupW = rosetteD + rosetteGap + surahW
-        val pillPadH = max(14f, rosetteR * 1.2f)
-        val pillRect = RectF(
-            cx - groupW * 0.5f - pillPadH,
-            footerCenterY - footerH * 0.5f,
-            cx + groupW * 0.5f + pillPadH,
-            footerCenterY + footerH * 0.5f
-        )
-        val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = colors.primaryContainer
-            style = Paint.Style.FILL
+        if (showLabel) {
+            // Centered M3 tonal pill containing calligraphic Surah name + Ayah rosette medallion
+            val footerCenterY = topY + arHeight + gapPx + footerH * 0.5f
+            val surahW = max(surahPaint.measureText(surahGlyph), surahBounds.width().toFloat())
+            val rosetteD = rosetteR * 2f
+            val groupW = rosetteD + rosetteGap + surahW
+            val pillPadH = max(14f, rosetteR * 1.2f)
+            val pillRect = RectF(
+                cx - groupW * 0.5f - pillPadH,
+                footerCenterY - footerH * 0.5f,
+                cx + groupW * 0.5f + pillPadH,
+                footerCenterY + footerH * 0.5f
+            )
+            val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.primaryContainer
+                style = Paint.Style.FILL
+            }
+            canvas.drawRoundRect(pillRect, footerH * 0.5f, footerH * 0.5f, pillBgPaint)
+
+            val groupLeft = cx - groupW * 0.5f
+            val rosetteCenterX = groupLeft + rosetteR
+            val surahCenterX = groupLeft + rosetteD + rosetteGap + surahW * 0.5f
+            val surahBaselineY = footerCenterY - (surahBounds.top + surahBounds.bottom) * 0.5f
+
+            drawAyahRosette(
+                canvas = canvas,
+                centerX = rosetteCenterX,
+                centerY = footerCenterY,
+                radius = rosetteR,
+                ayahNumberAr = ayahAr,
+                numeralTypeface = numeralTypeface,
+                paint = surahPaint
+            )
+            canvas.drawText(surahGlyph, surahCenterX, surahBaselineY, surahPaint)
         }
-        canvas.drawRoundRect(pillRect, footerH * 0.5f, footerH * 0.5f, pillBgPaint)
-
-        val groupLeft = cx - groupW * 0.5f
-        val rosetteCenterX = groupLeft + rosetteR
-        val surahCenterX = groupLeft + rosetteD + rosetteGap + surahW * 0.5f
-        val surahBaselineY = footerCenterY - (surahBounds.top + surahBounds.bottom) * 0.5f
-
-        drawAyahRosette(
-            canvas = canvas,
-            centerX = rosetteCenterX,
-            centerY = footerCenterY,
-            radius = rosetteR,
-            ayahNumberAr = ayahAr,
-            numeralTypeface = numeralTypeface,
-            paint = surahPaint
-        )
-        canvas.drawText(surahGlyph, surahCenterX, surahBaselineY, surahPaint)
 
         return bitmap
     }
@@ -1248,7 +1395,8 @@ object WidgetShapeRenderer {
         context: Context,
         sizePx: Int,
         today: LocalDate,
-        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences()),
+        showLabel: Boolean = true
     ): Bitmap {
         val s = sizePx.coerceIn(200, 900)
         val bitmap = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
@@ -1274,33 +1422,39 @@ object WidgetShapeRenderer {
             initialSize = s * 0.38f
         )
 
-        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = subTypeface
-            color = colorWithAlpha(colors.onPrimaryContainer, 0xEA)
-            textAlign = Paint.Align.CENTER
-            style = Paint.Style.FILL
-        }
-        val subBounds = fitSingleLineBounds(
-            text = subText,
-            paint = subPaint,
-            maxWidth = s * 0.58f,
-            maxHeight = s * 0.092f,
-            initialSize = s * 0.098f
-        )
-
-        val gapPx = s * 0.088f
-        val calliH = calliBounds.height().toFloat().coerceAtLeast(s * 0.24f)
-        val subH = subBounds.height().toFloat().coerceAtLeast(s * 0.06f)
-        val totalH = calliH + gapPx + subH
-
         val cx = s * 0.5f
-        val stackTop = (s - totalH) * 0.5f
-        val calliBaselineY = stackTop - calliBounds.top
-        val calliVisualBottom = calliBaselineY + calliBounds.bottom
-        val subBaselineY = calliVisualBottom + gapPx - subBounds.top
+        val calliH = calliBounds.height().toFloat().coerceAtLeast(s * 0.24f)
 
-        canvas.drawText(weekdayText, cx, calliBaselineY, calliPaint)
-        canvas.drawText(subText, cx, subBaselineY, subPaint)
+        if (showLabel) {
+            val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = subTypeface
+                color = colorWithAlpha(colors.onPrimaryContainer, 0xEA)
+                textAlign = Paint.Align.CENTER
+                style = Paint.Style.FILL
+            }
+            val subBounds = fitSingleLineBounds(
+                text = subText,
+                paint = subPaint,
+                maxWidth = s * 0.58f,
+                maxHeight = s * 0.092f,
+                initialSize = s * 0.098f
+            )
+
+            val gapPx = s * 0.088f
+            val subH = subBounds.height().toFloat().coerceAtLeast(s * 0.06f)
+            val totalH = calliH + gapPx + subH
+
+            val stackTop = (s - totalH) * 0.5f
+            val calliBaselineY = stackTop - calliBounds.top
+            val calliVisualBottom = calliBaselineY + calliBounds.bottom
+            val subBaselineY = calliVisualBottom + gapPx - subBounds.top
+
+            canvas.drawText(weekdayText, cx, calliBaselineY, calliPaint)
+            canvas.drawText(subText, cx, subBaselineY, subPaint)
+        } else {
+            val calliBaselineY = s * 0.5f - (calliBounds.top + calliBounds.bottom) * 0.5f
+            canvas.drawText(weekdayText, cx, calliBaselineY, calliPaint)
+        }
         return bitmap
     }
 
@@ -1314,13 +1468,15 @@ object WidgetShapeRenderer {
         today: LocalDate,
         hijri: HijriDate,
         isHijri: Boolean,
-        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences()),
+        showLabel: Boolean = true
     ): Bitmap {
         val s = sizePx.coerceIn(200, 900)
         val bitmap = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
         val calliTypeface = loadTypeface(context, R.font.decotype_thuluth_iii)
+        val subTypeface = loadTypeface(context, R.font.noto_sans_arabic)
         val dayDigits = toArabicIndicDigits(if (isHijri) "${hijri.day}" else "${today.dayOfMonth}")
         val monthText = if (isHijri) {
             hijriMonthSquareThuluthAr(hijri.month)
@@ -1329,7 +1485,7 @@ object WidgetShapeRenderer {
         }
 
         val cx = s * 0.5f
-        val cy = s * 0.5f
+        val cy = if (showLabel) s * 0.455f else s * 0.5f
 
         // Oversized faded background day numeral (~74% card height, rising above & fading below month calligraphy)
         val digitsPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1342,8 +1498,8 @@ object WidgetShapeRenderer {
             text = dayDigits,
             paint = digitsPaint,
             maxWidth = s * 0.88f,
-            maxHeight = s * 0.74f,
-            initialSize = s * 0.78f
+            maxHeight = s * (if (showLabel) 0.66f else 0.74f),
+            initialSize = s * 0.74f
         )
         val digitsBaselineY = cy - (digitsBounds.top + digitsBounds.bottom) * 0.5f
         val digitsTopY = digitsBaselineY + digitsBounds.top
@@ -1376,11 +1532,34 @@ object WidgetShapeRenderer {
             text = monthText,
             paint = monthPaint,
             maxWidth = s * 0.84f,
-            maxHeight = s * 0.44f,
-            initialSize = s * 0.40f
+            maxHeight = s * 0.42f,
+            initialSize = s * 0.38f
         )
         val monthBaselineY = cy - (monthBounds.top + monthBounds.bottom) * 0.5f
         canvas.drawText(monthText, cx, monthBaselineY, monthPaint)
+
+        if (showLabel) {
+            val caption = if (isHijri) {
+                "${weekdayPlainAr(today.dayOfWeek)} • ${toArabicIndicDigits("${hijri.year}")} هـ"
+            } else {
+                "${weekdayPlainAr(today.dayOfWeek)} • ${toArabicIndicDigits("${today.year}")}"
+            }
+            val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = subTypeface
+                color = colorWithAlpha(colors.primary, 0xE6)
+                textAlign = Paint.Align.CENTER
+                style = Paint.Style.FILL
+            }
+            val subBounds = fitSingleLineBounds(
+                text = caption,
+                paint = subPaint,
+                maxWidth = s * 0.78f,
+                maxHeight = s * 0.085f,
+                initialSize = s * 0.088f
+            )
+            val subBaselineY = s * 0.875f - (subBounds.top + subBounds.bottom) * 0.5f
+            canvas.drawText(caption, cx, subBaselineY, subPaint)
+        }
 
         return bitmap
     }
@@ -1395,7 +1574,8 @@ object WidgetShapeRenderer {
         today: LocalDate,
         hijri: HijriDate,
         isHijri: Boolean,
-        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences()),
+        showLabel: Boolean = true
     ): Bitmap {
         val s = sizePx.coerceIn(200, 900)
         val bitmap = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
@@ -1412,7 +1592,7 @@ object WidgetShapeRenderer {
         }
 
         val cx = s * 0.5f
-        val cy = s * 0.5f
+        val cy = if (showLabel) s * 0.46f else s * 0.5f
 
         // Giant Bebas Neue background numeral (~88% height, fading gracefully to bottom)
         val numPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1424,8 +1604,8 @@ object WidgetShapeRenderer {
             text = dayText,
             paint = numPaint,
             maxWidth = s * 0.90f,
-            maxHeight = s * 0.88f,
-            initialSize = s * 0.98f
+            maxHeight = s * (if (showLabel) 0.78f else 0.88f),
+            initialSize = s * 0.92f
         )
         val numBaselineY = cy - (numBounds.top + numBounds.bottom) * 0.5f
         val numTopY = numBaselineY + numBounds.top
@@ -1506,6 +1686,29 @@ object WidgetShapeRenderer {
             canvas.drawText(monthCode, cx, letterBaselineY, serifPaint)
         }
 
+        if (showLabel) {
+            val caption = if (isHijri) {
+                "${HijriCalendarEngine.monthName(hijri.month, false).uppercase(java.util.Locale.ENGLISH)} • ${hijri.year} AH"
+            } else {
+                "${today.dayOfWeek.name.take(3)} • ${today.year}"
+            }
+            val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                color = colorWithAlpha(colors.onSurfaceVariant, 0xD8)
+                textAlign = Paint.Align.CENTER
+                letterSpacing = 0.14f
+            }
+            val subBounds = fitSingleLineBounds(
+                text = caption,
+                paint = subPaint,
+                maxWidth = s * 0.78f,
+                maxHeight = s * 0.070f,
+                initialSize = s * 0.068f
+            )
+            val subBaselineY = s * 0.885f - (subBounds.top + subBounds.bottom) * 0.5f
+            canvas.drawText(caption, cx, subBaselineY, subPaint)
+        }
+
         return bitmap
     }
 
@@ -1554,7 +1757,8 @@ object WidgetShapeRenderer {
         heightPx: Int,
         arabicText: String,
         footerLabel: String,
-        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences()),
+        showLabel: Boolean = true
     ): Bitmap {
         val w = widthPx.coerceIn(220, 900)
         val h = heightPx.coerceIn(220, 900)
@@ -1603,13 +1807,13 @@ object WidgetShapeRenderer {
         val contentCenterX = (contentLeft + contentRight) * 0.5f
 
         val footerY = h * 0.875f
-        val maxBodyH = h * 0.67f
+        val maxBodyH = if (showLabel) h * 0.67f else h * 0.78f
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = arabicTypeface
             color = colors.onPrimaryContainer
             style = Paint.Style.FILL
         }
-        var fontSize = (h * 0.112f).coerceAtLeast(16f)
+        var fontSize = (h * (if (showLabel) 0.112f else 0.120f)).coerceAtLeast(16f)
         var layout: StaticLayout
         var attempts = 0
         while (true) {
@@ -1626,22 +1830,28 @@ object WidgetShapeRenderer {
             attempts++
         }
 
-        val bodyTop = ((footerY - h * 0.09f) - layout.height).coerceAtLeast(h * 0.08f) * 0.5f + h * 0.04f
+        val bodyTop = if (showLabel) {
+            ((footerY - h * 0.09f) - layout.height).coerceAtLeast(h * 0.08f) * 0.5f + h * 0.04f
+        } else {
+            ((h - layout.height) * 0.5f).coerceAtLeast(h * 0.08f)
+        }
         canvas.save()
         canvas.translate(contentLeft, bodyTop)
         layout.draw(canvas)
         canvas.restore()
 
-        drawFramedCardFooter(
-            canvas = canvas,
-            centerX = contentCenterX,
-            centerY = footerY,
-            maxWidth = contentW.toFloat(),
-            label = footerLabel,
-            textSize = (h * 0.052f).coerceIn(13f, 30f),
-            typeface = footerTypeface,
-            color = colorWithAlpha(colors.onSurfaceVariant, 0xCC)
-        )
+        if (showLabel) {
+            drawFramedCardFooter(
+                canvas = canvas,
+                centerX = contentCenterX,
+                centerY = footerY,
+                maxWidth = contentW.toFloat(),
+                label = footerLabel,
+                textSize = (h * 0.052f).coerceIn(13f, 30f),
+                typeface = footerTypeface,
+                color = colorWithAlpha(colors.onSurfaceVariant, 0xCC)
+            )
+        }
 
         return bitmap
     }
@@ -1656,7 +1866,8 @@ object WidgetShapeRenderer {
         heightPx: Int,
         hadithArabic: String,
         sourceLabel: String,
-        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences())
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences()),
+        showLabel: Boolean = true
     ): Bitmap {
         val w = widthPx.coerceIn(220, 900)
         val h = heightPx.coerceIn(220, 900)
@@ -1670,14 +1881,14 @@ object WidgetShapeRenderer {
         val contentW = (w - contentPadX * 2f).toInt().coerceAtLeast(110)
         val cx = w * 0.5f
         val footerY = h * 0.845f
-        val maxBodyH = h * 0.60f
+        val maxBodyH = if (showLabel) h * 0.60f else h * 0.76f
 
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = arabicTypeface
             color = colors.onPrimaryContainer
             style = Paint.Style.FILL
         }
-        var fontSize = (h * 0.118f).coerceAtLeast(16f)
+        var fontSize = (h * (if (showLabel) 0.118f else 0.126f)).coerceAtLeast(16f)
         var layout: StaticLayout
         var attempts = 0
         while (true) {
@@ -1694,23 +1905,29 @@ object WidgetShapeRenderer {
             attempts++
         }
 
-        val bodyAreaBottom = footerY - h * 0.08f
-        val bodyTop = ((bodyAreaBottom - layout.height) * 0.54f).coerceAtLeast(h * 0.08f)
+        val bodyTop = if (showLabel) {
+            val bodyAreaBottom = footerY - h * 0.08f
+            ((bodyAreaBottom - layout.height) * 0.54f).coerceAtLeast(h * 0.08f)
+        } else {
+            ((h - layout.height) * 0.5f).coerceAtLeast(h * 0.08f)
+        }
         canvas.save()
         canvas.translate(contentPadX, bodyTop)
         layout.draw(canvas)
         canvas.restore()
 
-        drawFramedCardFooter(
-            canvas = canvas,
-            centerX = cx,
-            centerY = footerY,
-            maxWidth = contentW.toFloat(),
-            label = sourceLabel,
-            textSize = (h * 0.056f).coerceIn(13f, 32f),
-            typeface = footerTypeface,
-            color = colorWithAlpha(colors.onSurfaceVariant, 0xCC)
-        )
+        if (showLabel) {
+            drawFramedCardFooter(
+                canvas = canvas,
+                centerX = cx,
+                centerY = footerY,
+                maxWidth = contentW.toFloat(),
+                label = sourceLabel,
+                textSize = (h * 0.056f).coerceIn(13f, 32f),
+                typeface = footerTypeface,
+                color = colorWithAlpha(colors.onSurfaceVariant, 0xCC)
+            )
+        }
 
         return bitmap
     }
@@ -1834,6 +2051,430 @@ object WidgetShapeRenderer {
         )
         return bitmap
     }
+
+    private fun loadWeightedTypeface(
+        context: Context,
+        @FontRes fontRes: Int,
+        weight: Int
+    ): Typeface {
+        val base = loadTypeface(context, fontRes)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Typeface.create(base, weight.coerceIn(100, 900), false)
+        } else {
+            Typeface.create(base, if (weight >= 600) Typeface.BOLD else Typeface.NORMAL)
+        }
+    }
+
+    private fun gregorianMonthTitleEn(month: Int): String = when (month) {
+        1 -> "Jan"
+        2 -> "Feb"
+        3 -> "Mar"
+        4 -> "Apr"
+        5 -> "May"
+        6 -> "Jun"
+        7 -> "Jul"
+        8 -> "Aug"
+        9 -> "Sep"
+        10 -> "Oct"
+        11 -> "Nov"
+        else -> "Dec"
+    }
+
+    private fun weekdayTitleEn(day: DayOfWeek): String = when (day) {
+        DayOfWeek.MONDAY -> "Monday"
+        DayOfWeek.TUESDAY -> "Tuesday"
+        DayOfWeek.WEDNESDAY -> "Wednesday"
+        DayOfWeek.THURSDAY -> "Thursday"
+        DayOfWeek.FRIDAY -> "Friday"
+        DayOfWeek.SATURDAY -> "Saturday"
+        DayOfWeek.SUNDAY -> "Sunday"
+    }
+
+    private fun compactHijriMonthEn(month: Int): String = when (month) {
+        1 -> "Muharram"
+        2 -> "Safar"
+        3 -> "Rabi' I"
+        4 -> "Rabi' II"
+        5 -> "Jumada I"
+        6 -> "Jumada II"
+        7 -> "Rajab"
+        8 -> "Sha'ban"
+        9 -> "Ramadan"
+        10 -> "Shawwal"
+        11 -> "Dhu al-Qi'dah"
+        else -> "Dhu al-Hijjah"
+    }
+
+    private fun drawSplitCalendarDividerAndMonthGrid(
+        context: Context,
+        canvas: Canvas,
+        w: Int,
+        h: Int,
+        today: LocalDate,
+        isArabic: Boolean,
+        colors: ResolvedWidgetPalette
+    ) {
+        // 1. Vertical dotted divider matching reference style (~41.5% X)
+        val dividerX = w * 0.415f
+        val divTop = h * 0.10f
+        val divBottom = h * 0.90f
+        val dashW = max(2.4f, w * 0.0055f)
+        val dashH = max(3.6f, h * 0.022f)
+        val dashStep = dashH * 2.0f
+        val divPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colorWithAlpha(colors.onSurfaceVariant, 0x56)
+            style = Paint.Style.FILL
+        }
+        var dy = divTop
+        while (dy + dashH <= divBottom) {
+            canvas.drawRoundRect(
+                RectF(dividerX - dashW * 0.5f, dy, dividerX + dashW * 0.5f, dy + dashH),
+                dashW * 0.4f,
+                dashW * 0.4f,
+                divPaint
+            )
+            dy += dashStep
+        }
+
+        // 2. Right-side 7-column monthly calendar grid (M T W T F S S)
+        val gridLeft = w * 0.445f
+        val gridRight = w * 0.962f
+        val gridTop = h * 0.095f
+        val gridBottom = h * 0.915f
+        val colW = (gridRight - gridLeft) / 7f
+
+        val firstOfMonth = today.withDayOfMonth(1)
+        val firstCol = firstOfMonth.dayOfWeek.value - 1 // Monday=0 .. Sunday=6
+        val daysInMonth = today.lengthOfMonth()
+        val totalWeeks = ((firstCol + daysInMonth - 1) / 7) + 1
+        val totalRows = 1 + totalWeeks // 1 header row + 4..6 week rows
+        val rowH = (gridBottom - gridTop) / totalRows.toFloat()
+
+        val gridFontRes = if (isArabic) R.font.noto_sans_arabic else R.font.roboto_flex
+        val headerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = loadWeightedTypeface(context, gridFontRes, 700)
+            textAlign = Paint.Align.CENTER
+            textSize = min(rowH * 0.48f, colW * 0.44f).coerceIn(12f, 34f)
+        }
+        val dayPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = loadWeightedTypeface(context, gridFontRes, 700)
+            textAlign = Paint.Align.CENTER
+            textSize = min(rowH * 0.50f, colW * 0.45f).coerceIn(12f, 34f)
+        }
+        val todayPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.primary
+            style = Paint.Style.FILL
+        }
+
+        val headers = if (isArabic) {
+            listOf("ن", "ث", "ر", "خ", "ج", "س", "ح")
+        } else {
+            listOf("M", "T", "W", "T", "F", "S", "S")
+        }
+        val headerBounds = Rect()
+        val headerCenterY = gridTop + rowH * 0.5f
+        headers.forEachIndexed { col, label ->
+            val isWeekendCol = if (isArabic) (col == 4 || col == 5) else (col == 5 || col == 6)
+            headerPaint.color = if (isWeekendCol) {
+                colorWithAlpha(colors.onSurfaceVariant, 0x8C)
+            } else {
+                colors.onPrimaryContainer
+            }
+            headerPaint.getTextBounds(label, 0, label.length, headerBounds)
+            val cx = gridLeft + col * colW + colW * 0.5f
+            val baselineY = headerCenterY - (headerBounds.top + headerBounds.bottom) * 0.5f
+            canvas.drawText(label, cx, baselineY, headerPaint)
+        }
+
+        val dayBounds = Rect()
+        val pillW = min(colW * 0.86f, rowH * 1.18f)
+        val pillH = min(rowH * 0.78f, pillW * 0.76f)
+        val pillRadius = pillH * 0.5f
+
+        for (day in 1..daysInMonth) {
+            val offset = firstCol + day - 1
+            val col = offset % 7
+            val row = 1 + (offset / 7)
+            val cx = gridLeft + col * colW + colW * 0.5f
+            val cy = gridTop + row * rowH + rowH * 0.5f
+            val isToday = day == today.dayOfMonth
+            val isWeekendCol = if (isArabic) (col == 4 || col == 5) else (col == 5 || col == 6)
+
+            if (isToday) {
+                canvas.drawRoundRect(
+                    RectF(cx - pillW * 0.5f, cy - pillH * 0.5f, cx + pillW * 0.5f, cy + pillH * 0.5f),
+                    pillRadius,
+                    pillRadius,
+                    todayPillPaint
+                )
+            }
+
+            dayPaint.color = when {
+                isToday -> colors.onPrimary
+                isWeekendCol -> colorWithAlpha(colors.onSurfaceVariant, 0x7A)
+                else -> colors.onPrimaryContainer
+            }
+
+            val dayLabel = if (isArabic) toArabicIndicDigits("$day") else "$day"
+            dayPaint.getTextBounds(dayLabel, 0, dayLabel.length, dayBounds)
+            val baselineY = cy - (dayBounds.top + dayBounds.bottom) * 0.5f
+            canvas.drawText(dayLabel, cx, baselineY, dayPaint)
+        }
+    }
+
+    /**
+     * Split Calendar Widget 1: Left pane shows Weekday spotlight + Gregorian & Hijri labels below,
+     * right pane shows the 7-column monthly calendar grid matching the app's Arabic/English fonts.
+     */
+    fun createCalendarGridWeekdayBitmap(
+        context: Context,
+        widthPx: Int,
+        heightPx: Int,
+        today: LocalDate,
+        hijri: HijriDate,
+        isArabic: Boolean,
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences()),
+        showLabel: Boolean = true
+    ): Bitmap {
+        val w = widthPx.coerceIn(360, 1280)
+        val h = heightPx.coerceIn(160, 680)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val leftCx = w * 0.215f
+        val leftMaxW = w * 0.35f
+
+        val heroFontRes = if (isArabic) R.font.noto_sans_arabic else R.font.bricolage_grotesque
+        val subFontRes = if (isArabic) R.font.noto_sans_arabic else R.font.roboto_flex
+
+        val weekdayText = if (isArabic) weekdayPlainAr(today.dayOfWeek) else weekdayTitleEn(today.dayOfWeek)
+        val weekdayPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = loadWeightedTypeface(context, heroFontRes, 800)
+            color = colors.onPrimaryContainer
+            textAlign = Paint.Align.CENTER
+        }
+        val weekdayBounds = fitSingleLineBounds(
+            text = weekdayText,
+            paint = weekdayPaint,
+            maxWidth = leftMaxW,
+            maxHeight = h * (if (showLabel) 0.25f else 0.34f),
+            initialSize = h * 0.24f
+        )
+
+        if (showLabel) {
+            val gregorianLine = if (isArabic) {
+                "${toArabicIndicDigits("${today.dayOfMonth}")} ${gregorianMonthPlainAr(today.monthValue)} ${toArabicIndicDigits("${today.year}")}"
+            } else {
+                "${today.dayOfMonth} ${gregorianMonthTitleEn(today.monthValue)} ${today.year}"
+            }
+            val hijriLine = if (isArabic) {
+                "${toArabicIndicDigits("${hijri.day}")} ${HijriCalendarEngine.monthName(hijri.month, true)} ${toArabicIndicDigits("${hijri.year}")}"
+            } else {
+                "${hijri.day} ${compactHijriMonthEn(hijri.month)} ${hijri.year}"
+            }
+
+            val gregPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = loadWeightedTypeface(context, subFontRes, 600)
+                color = colors.onSurfaceVariant
+                textAlign = Paint.Align.CENTER
+            }
+            val gregBounds = fitSingleLineBounds(
+                text = gregorianLine,
+                paint = gregPaint,
+                maxWidth = leftMaxW,
+                maxHeight = h * 0.11f,
+                initialSize = h * 0.105f
+            )
+
+            val hijriPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = loadWeightedTypeface(context, subFontRes, 700)
+                color = colors.primary
+                textAlign = Paint.Align.CENTER
+            }
+            val hijriBounds = fitSingleLineBounds(
+                text = hijriLine,
+                paint = hijriPaint,
+                maxWidth = leftMaxW,
+                maxHeight = h * 0.11f,
+                initialSize = h * 0.105f
+            )
+
+            val heroH = weekdayBounds.height().toFloat().coerceAtLeast(h * 0.15f)
+            val gregH = gregBounds.height().toFloat().coerceAtLeast(h * 0.06f)
+            val hijriH = hijriBounds.height().toFloat().coerceAtLeast(h * 0.06f)
+            val gap1 = h * 0.085f
+            val gap2 = h * 0.045f
+            val totalH = heroH + gap1 + gregH + gap2 + hijriH
+            val topY = (h - totalH) * 0.5f
+
+            val weekdayBaselineY = topY - weekdayBounds.top
+            val gregTopY = topY + heroH + gap1
+            val gregBaselineY = gregTopY - gregBounds.top
+            val hijriTopY = gregTopY + gregH + gap2
+            val hijriBaselineY = hijriTopY - hijriBounds.top
+
+            canvas.drawText(weekdayText, leftCx, weekdayBaselineY, weekdayPaint)
+            canvas.drawText(gregorianLine, leftCx, gregBaselineY, gregPaint)
+            canvas.drawText(hijriLine, leftCx, hijriBaselineY, hijriPaint)
+        } else {
+            val weekdayBaselineY = h * 0.5f - (weekdayBounds.top + weekdayBounds.bottom) * 0.5f
+            canvas.drawText(weekdayText, leftCx, weekdayBaselineY, weekdayPaint)
+        }
+
+        drawSplitCalendarDividerAndMonthGrid(
+            context = context,
+            canvas = canvas,
+            w = w,
+            h = h,
+            today = today,
+            isArabic = isArabic,
+            colors = colors
+        )
+        return bitmap
+    }
+
+    /**
+     * Split Calendar Widget 2: Left pane shows accent Month header + bold Day Number spotlight
+     * matching the reference card, with Weekday & Hijri labels underneath, and right pane
+     * shows the 7-column monthly calendar grid in the app's Arabic/English fonts.
+     */
+    fun createCalendarGridMonthDayBitmap(
+        context: Context,
+        widthPx: Int,
+        heightPx: Int,
+        today: LocalDate,
+        hijri: HijriDate,
+        isArabic: Boolean,
+        colors: ResolvedWidgetPalette = WidgetThemeResolver.resolve(context, UserPreferences()),
+        showLabel: Boolean = true
+    ): Bitmap {
+        val w = widthPx.coerceIn(360, 1280)
+        val h = heightPx.coerceIn(160, 680)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val leftCx = w * 0.215f
+        val leftMaxW = w * 0.35f
+
+        val heroFontRes = if (isArabic) R.font.noto_sans_arabic else R.font.bricolage_grotesque
+        val subFontRes = if (isArabic) R.font.noto_sans_arabic else R.font.roboto_flex
+
+        val monthText = if (isArabic) {
+            gregorianMonthPlainAr(today.monthValue)
+        } else {
+            gregorianMonthShortEn(today.monthValue)
+        }
+        val dayNumberText = if (isArabic) {
+            toArabicIndicDigits("${today.dayOfMonth}")
+        } else {
+            "${today.dayOfMonth}"
+        }
+
+        val monthPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = loadWeightedTypeface(context, heroFontRes, 700)
+            color = colors.primary
+            textAlign = Paint.Align.CENTER
+        }
+        val monthBounds = fitSingleLineBounds(
+            text = monthText,
+            paint = monthPaint,
+            maxWidth = leftMaxW * 0.80f,
+            maxHeight = h * 0.145f,
+            initialSize = h * 0.145f
+        )
+
+        val dayPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = loadWeightedTypeface(context, heroFontRes, 800)
+            color = colors.onPrimaryContainer
+            textAlign = Paint.Align.CENTER
+        }
+        val dayBounds = fitSingleLineBounds(
+            text = dayNumberText,
+            paint = dayPaint,
+            maxWidth = leftMaxW * 0.85f,
+            maxHeight = h * (if (showLabel) 0.36f else 0.48f),
+            initialSize = h * (if (showLabel) 0.42f else 0.54f)
+        )
+
+        val monthH = monthBounds.height().toFloat().coerceAtLeast(h * 0.08f)
+        val dayH = dayBounds.height().toFloat().coerceAtLeast(h * 0.24f)
+        val gapMonthDay = h * 0.045f
+
+        if (showLabel) {
+            val weekdayLine = if (isArabic) weekdayPlainAr(today.dayOfWeek) else weekdayTitleEn(today.dayOfWeek)
+            val hijriLine = if (isArabic) {
+                "${toArabicIndicDigits("${hijri.day}")} ${HijriCalendarEngine.monthName(hijri.month, true)} ${toArabicIndicDigits("${hijri.year}")}"
+            } else {
+                "${hijri.day} ${compactHijriMonthEn(hijri.month)} ${hijri.year}"
+            }
+
+            val weekdayPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = loadWeightedTypeface(context, subFontRes, 600)
+                color = colors.onSurfaceVariant
+                textAlign = Paint.Align.CENTER
+            }
+            val weekdayBounds = fitSingleLineBounds(
+                text = weekdayLine,
+                paint = weekdayPaint,
+                maxWidth = leftMaxW,
+                maxHeight = h * 0.10f,
+                initialSize = h * 0.095f
+            )
+
+            val hijriPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = loadWeightedTypeface(context, subFontRes, 700)
+                color = colors.primary
+                textAlign = Paint.Align.CENTER
+            }
+            val hijriBounds = fitSingleLineBounds(
+                text = hijriLine,
+                paint = hijriPaint,
+                maxWidth = leftMaxW,
+                maxHeight = h * 0.10f,
+                initialSize = h * 0.095f
+            )
+
+            val weekdayH = weekdayBounds.height().toFloat().coerceAtLeast(h * 0.055f)
+            val hijriH = hijriBounds.height().toFloat().coerceAtLeast(h * 0.055f)
+            val gapDaySub = h * 0.06f
+            val gapSub = h * 0.035f
+            val totalH = monthH + gapMonthDay + dayH + gapDaySub + weekdayH + gapSub + hijriH
+            val topY = (h - totalH) * 0.5f
+
+            val monthBaselineY = topY - monthBounds.top
+            val dayTopY = topY + monthH + gapMonthDay
+            val dayBaselineY = dayTopY - dayBounds.top
+            val weekdayTopY = dayTopY + dayH + gapDaySub
+            val weekdayBaselineY = weekdayTopY - weekdayBounds.top
+            val hijriTopY = weekdayTopY + weekdayH + gapSub
+            val hijriBaselineY = hijriTopY - hijriBounds.top
+
+            canvas.drawText(monthText, leftCx, monthBaselineY, monthPaint)
+            canvas.drawText(dayNumberText, leftCx, dayBaselineY, dayPaint)
+            canvas.drawText(weekdayLine, leftCx, weekdayBaselineY, weekdayPaint)
+            canvas.drawText(hijriLine, leftCx, hijriBaselineY, hijriPaint)
+        } else {
+            val totalH = monthH + gapMonthDay + dayH
+            val topY = (h - totalH) * 0.5f
+            val monthBaselineY = topY - monthBounds.top
+            val dayTopY = topY + monthH + gapMonthDay
+            val dayBaselineY = dayTopY - dayBounds.top
+
+            canvas.drawText(monthText, leftCx, monthBaselineY, monthPaint)
+            canvas.drawText(dayNumberText, leftCx, dayBaselineY, dayPaint)
+        }
+
+        drawSplitCalendarDividerAndMonthGrid(
+            context = context,
+            canvas = canvas,
+            w = w,
+            h = h,
+            today = today,
+            isArabic = isArabic,
+            colors = colors
+        )
+        return bitmap
+    }
 }
 
 object WidgetUpdater {
@@ -1910,6 +2551,14 @@ object WidgetUpdater {
         runCatching {
             val w = CalligraphyPrayerWidget()
             manager.getGlanceIds(CalligraphyPrayerWidget::class.java).forEach { w.update(context, it) }
+        }
+        runCatching {
+            val w = CalendarGridWeekdayWidget()
+            manager.getGlanceIds(CalendarGridWeekdayWidget::class.java).forEach { w.update(context, it) }
+        }
+        runCatching {
+            val w = CalendarGridMonthDayWidget()
+            manager.getGlanceIds(CalendarGridMonthDayWidget::class.java).forEach { w.update(context, it) }
         }
     }
 }

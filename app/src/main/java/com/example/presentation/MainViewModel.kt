@@ -36,9 +36,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -135,15 +137,28 @@ class MainViewModel(
             container.prayerTrackerRepository.observeCompletedForDate(LocalDate.now(zoneId))
         }
 
-    private val initialPrefs: UserPreferences = UserPreferences(
+    private val startupSnapshot: UserPreferences? =
+        container.preferencesDataStore.readStartupSnapshotOrNull()
+    private val requiresAsyncPrefsLoad: Boolean =
+        startupSnapshot == null && container.preferencesDataStore.hasLegacyDataStoreFile()
+
+    private val initialPrefs: UserPreferences = startupSnapshot ?: UserPreferences(
         language = defaultSystemLanguage(resolveContextLocale(app))
     )
 
-    val preferences: StateFlow<UserPreferences> = prefsFlow
+    val loadedPreferences: StateFlow<UserPreferences?> = prefsFlow
         .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
+            started = SharingStarted.Eagerly,
+            initialValue = if (requiresAsyncPrefsLoad) null else initialPrefs
+        )
+
+    val preferences: StateFlow<UserPreferences> = loadedPreferences
+        .filterNotNull()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
             initialValue = initialPrefs
         )
 
@@ -158,11 +173,11 @@ class MainViewModel(
     )
 
     val uiState: StateFlow<MainUiState> = combine(
-        prefsFlow,
+        loadedPreferences.filterNotNull(),
         tickerFlow,
-        completedTodayFlow,
-        container.prayerTrackerRepository.observeStreakDays(),
-        container.weatherRepository.observeWeather(),
+        completedTodayFlow.onStart { emit(emptySet()) },
+        container.prayerTrackerRepository.observeStreakDays().onStart { emit(0) },
+        container.weatherRepository.observeWeather().onStart { emit(null) },
         container.adhanAudioManager.isPlaying,
         isDetectingGps,
         gpsMessage
@@ -242,7 +257,8 @@ class MainViewModel(
                         old.offsets == new.offsets &&
                         old.quranWidgetVerseIndex == new.quranWidgetVerseIndex &&
                         old.monthWidgetShowBottomDate == new.monthWidgetShowBottomDate &&
-                        old.weekdayWidgetShowBottomDate == new.weekdayWidgetShowBottomDate
+                        old.weekdayWidgetShowBottomDate == new.weekdayWidgetShowBottomDate &&
+                        old.hiddenWidgetLabels == new.hiddenWidgetLabels
                 }
                 .collect {
                     runCatching { PrayerGlanceWidget.updateAllWidgets(app) }
@@ -533,6 +549,11 @@ class MainViewModel(
 
     fun setWeekdayWidgetShowBottomDate(show: Boolean) = viewModelScope.launch {
         container.preferencesDataStore.updateWeekdayWidgetShowBottomDate(show)
+        runCatching { com.example.widgets.WidgetUpdater.updateAll(app) }
+    }
+
+    fun setWidgetLabelVisible(widgetId: String, visible: Boolean) = viewModelScope.launch {
+        container.preferencesDataStore.updateWidgetLabelVisible(widgetId, visible)
         runCatching { com.example.widgets.WidgetUpdater.updateAll(app) }
     }
 

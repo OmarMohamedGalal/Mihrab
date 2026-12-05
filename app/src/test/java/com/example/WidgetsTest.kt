@@ -22,6 +22,8 @@ import com.example.ui.theme.AppColorPalette
 import com.example.ui.theme.ThemeMode
 import com.example.widgets.AdhkarCardWidget
 import com.example.widgets.AdhkarCardWidgetReceiver
+import com.example.widgets.CalendarGridMonthDayWidgetReceiver
+import com.example.widgets.CalendarGridWeekdayWidgetReceiver
 import com.example.widgets.CalligraphyMonthWidgetReceiver
 import com.example.widgets.CalligraphyPrayerWidgetReceiver
 import com.example.widgets.CalligraphyWeekdayWidgetReceiver
@@ -986,5 +988,345 @@ class WidgetsTest {
             com.example.core.i18n.AppLanguage.ENGLISH,
             com.example.data.preferences.defaultSystemLanguage(java.util.Locale.FRENCH)
         )
+    }
+
+    private fun installCalendarAppInShadowPm(
+        context: Context,
+        pkg: String,
+        cls: String
+    ) {
+        val shadowPm = org.robolectric.Shadows.shadowOf(context.packageManager)
+        val pkgInfo = android.content.pm.PackageInfo().apply {
+            packageName = pkg
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                packageName = pkg
+                enabled = true
+            }
+        }
+        shadowPm.installPackage(pkgInfo)
+
+        val actInfo = android.content.pm.ActivityInfo().apply {
+            packageName = pkg
+            name = cls
+            exported = true
+            applicationInfo = pkgInfo.applicationInfo
+        }
+        val comp = android.content.ComponentName(pkg, cls)
+        shadowPm.addOrUpdateActivity(actInfo)
+
+        val viewFilter = android.content.IntentFilter(Intent.ACTION_VIEW).apply {
+            addCategory(Intent.CATEGORY_DEFAULT)
+            addDataScheme("content")
+            addDataAuthority("com.android.calendar", null)
+            addDataPath("/time", android.os.PatternMatcher.PATTERN_PREFIX)
+        }
+        shadowPm.addIntentFilterForActivity(comp, viewFilter)
+
+        val appCalFilter = android.content.IntentFilter(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_DEFAULT)
+            addCategory(Intent.CATEGORY_APP_CALENDAR)
+        }
+        shadowPm.addIntentFilterForActivity(comp, appCalFilter)
+    }
+
+    @Test
+    fun calendarWidgetsResolveOemSystemCalendarAppsAcrossMajorVendors() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        // Xiaomi MIUI Calendar installed -> resolves Xiaomi system calendar
+        installCalendarAppInShadowPm(context, "com.miui.calendar", "com.miui.calendar.AllInOneActivity")
+        val resolved = WidgetDestinations.openPhoneCalendarIntent(context)
+        assertEquals("com.miui.calendar", resolved.component?.packageName)
+        assertNotEquals(MainActivity::class.java.name, resolved.component?.className)
+    }
+
+    @Test
+    fun calendarWidgetsResolveSamsungSystemCalendar() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        installCalendarAppInShadowPm(
+            context,
+            "com.samsung.android.calendar",
+            "com.samsung.android.app.calendar.activity.MainActivity"
+        )
+        val resolved = WidgetDestinations.openPhoneCalendarIntent(context)
+        assertEquals("com.samsung.android.calendar", resolved.component?.packageName)
+        assertNotEquals(MainActivity::class.java.name, resolved.component?.className)
+    }
+
+    @Test
+    fun calendarWidgetsResolveOppoRealmeOnePlusVivoAndGoogleCalendars() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        // Install Oppo/Realme (ColorOS + HeyTap), OnePlus, Vivo, and Google Calendar simultaneously;
+        // verify it cleanly resolves to an OEM system calendar rather than Mihrab or null.
+        val oems = listOf(
+            "com.coloros.calendar" to "com.android.calendar.AllInOneActivity",
+            "com.heytap.calendar" to "com.android.calendar.AllInOneActivity",
+            "com.oneplus.calendar" to "com.android.calendar.AllInOneActivity",
+            "com.vivo.calendar" to "com.bbk.calendar.AllInOneActivity",
+            "com.google.android.calendar" to "com.android.calendar.AllInOneActivity"
+        )
+        oems.forEach { (pkg, cls) -> installCalendarAppInShadowPm(context, pkg, cls) }
+        val resolved = WidgetDestinations.openPhoneCalendarIntent(context)
+        assertTrue(
+            "Expected calendar intent to resolve to an OEM calendar, was ${resolved.component?.packageName}",
+            resolved.component?.packageName in oems.map { it.first }
+        )
+        assertNotEquals(MainActivity::class.java.name, resolved.component?.className)
+    }
+
+    @Test
+    fun startupSnapshotHydratesSavedUserThemeAndPreferencesWithoutDefaultBlueFlash() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<MihrabApplication>()
+        val store = app.container.preferencesDataStore
+
+        store.updateThemeMode(ThemeMode.DARK)
+        store.updateDynamicColor(false)
+        store.updatePalette(AppColorPalette.OASIS_EMERALD)
+        store.updateLanguage(com.example.core.i18n.AppLanguage.ARABIC)
+        store.updateWidgetLabelVisible(com.example.data.preferences.WidgetLabelIds.DAY_CARD, false)
+
+        val snapshot = store.readStartupSnapshotOrNull()
+        assertNotNull("Startup snapshot must exist immediately after saving preferences", snapshot)
+        assertEquals(ThemeMode.DARK, snapshot!!.themeMode)
+        assertFalse(snapshot.dynamicColor)
+        assertEquals(AppColorPalette.OASIS_EMERALD, snapshot.palette)
+        assertEquals(com.example.core.i18n.AppLanguage.ARABIC, snapshot.language)
+        assertFalse(snapshot.isWidgetLabelVisible(com.example.data.preferences.WidgetLabelIds.DAY_CARD))
+
+        val vm = com.example.presentation.MainViewModel(app, app.container)
+        val initialLoaded = vm.loadedPreferences.value
+        assertNotNull("MainViewModel must expose saved prefs synchronously on frame 1", initialLoaded)
+        assertEquals(ThemeMode.DARK, initialLoaded!!.themeMode)
+        assertFalse(initialLoaded.dynamicColor)
+        assertEquals(AppColorPalette.OASIS_EMERALD, initialLoaded.palette)
+        assertEquals(com.example.core.i18n.AppLanguage.ARABIC, initialLoaded.language)
+        assertEquals(AppColorPalette.OASIS_EMERALD, vm.uiState.value.prefs.palette)
+
+        // Restore clean defaults for subsequent tests
+        store.updateThemeMode(ThemeMode.SYSTEM)
+        store.updateDynamicColor(com.example.data.preferences.defaultDynamicColorEnabled())
+        store.updatePalette(AppColorPalette.TWILIGHT_PLUM)
+        store.updateLanguage(com.example.core.i18n.AppLanguage.ENGLISH)
+        store.updateWidgetLabelVisible(com.example.data.preferences.WidgetLabelIds.DAY_CARD, true)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp")
+    fun allWidgetsSupportShowAndHideLabelPersistenceAndPreviewToggles() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val app = context.applicationContext as MihrabApplication
+        val store = app.container.preferencesDataStore
+        val allIds = com.example.data.preferences.WidgetLabelIds.ALL
+        assertEquals(20, allIds.size)
+
+        // Ensure all 20 widgets persist hide -> show cleanly
+        allIds.forEach { id ->
+            store.updateWidgetLabelVisible(id, false)
+            assertFalse("Expected label hidden for $id", store.preferencesFlow.first().isWidgetLabelVisible(id))
+            store.updateWidgetLabelVisible(id, true)
+            assertTrue("Expected label visible for $id", store.preferencesFlow.first().isWidgetLabelVisible(id))
+        }
+
+        // Verify bitmap renderers visually omit label pixels when showLabel=false
+        val nov29 = LocalDate.of(2026, 11, 29)
+        val hijriNov29 = HijriCalendarEngine.fromGregorian(nov29, 0)
+        val palette = WidgetThemeResolver.resolve(context, UserPreferences(dynamicColor = false))
+        val firstVerse = AzkarRepository.dailyVerses.first()
+
+        fun countPixelDiffs(a: android.graphics.Bitmap, b: android.graphics.Bitmap): Int {
+            var diff = 0
+            for (y in 0 until a.height step 2) {
+                for (x in 0 until a.width step 2) {
+                    if (a.getPixel(x, y) != b.getPixel(x, y)) diff++
+                }
+            }
+            return diff
+        }
+
+        assertTrue(
+            countPixelDiffs(
+                WidgetShapeRenderer.createTransparentQuranAyahBitmap(context, 760, 260, firstVerse, showLabel = true, colors = palette),
+                WidgetShapeRenderer.createTransparentQuranAyahBitmap(context, 760, 260, firstVerse, showLabel = false, colors = palette)
+            ) > 40
+        )
+        assertTrue(
+            countPixelDiffs(
+                WidgetShapeRenderer.createSquareThuluthWeekdayBitmap(context, 480, nov29, palette, showLabel = true),
+                WidgetShapeRenderer.createSquareThuluthWeekdayBitmap(context, 480, nov29, palette, showLabel = false)
+            ) > 40
+        )
+        assertTrue(
+            countPixelDiffs(
+                WidgetShapeRenderer.createSquareThuluthMonthDayBitmap(context, 480, nov29, hijriNov29, isHijri = true, colors = palette, showLabel = true),
+                WidgetShapeRenderer.createSquareThuluthMonthDayBitmap(context, 480, nov29, hijriNov29, isHijri = true, colors = palette, showLabel = false)
+            ) > 30
+        )
+        assertTrue(
+            countPixelDiffs(
+                WidgetShapeRenderer.createSquareModernEnglishDateBitmap(context, 480, nov29, hijriNov29, isHijri = false, colors = palette, showLabel = true),
+                WidgetShapeRenderer.createSquareModernEnglishDateBitmap(context, 480, nov29, hijriNov29, isHijri = false, colors = palette, showLabel = false)
+            ) > 30
+        )
+        assertTrue(
+            countPixelDiffs(
+                WidgetShapeRenderer.createAdhkarCardBitmap(context, 480, 480, AdhkarCardWidget.itemsForCurrentPeriod(8).first(), "Morning Adhkar", palette, showLabel = true),
+                WidgetShapeRenderer.createAdhkarCardBitmap(context, 480, 480, AdhkarCardWidget.itemsForCurrentPeriod(8).first(), "Morning Adhkar", palette, showLabel = false)
+            ) > 40
+        )
+        assertTrue(
+            countPixelDiffs(
+                WidgetShapeRenderer.createHadithCardBitmap(context, 480, 480, AzkarRepository.dailyHadiths.first().arabicText, AzkarRepository.dailyHadiths.first().sourceAr, palette, showLabel = true),
+                WidgetShapeRenderer.createHadithCardBitmap(context, 480, 480, AzkarRepository.dailyHadiths.first().arabicText, AzkarRepository.dailyHadiths.first().sourceAr, palette, showLabel = false)
+            ) > 40
+        )
+        assertTrue(
+            countPixelDiffs(
+                WidgetShapeRenderer.createCalendarGridWeekdayBitmap(context, 880, 400, nov29, hijriNov29, isArabic = false, colors = palette, showLabel = true),
+                WidgetShapeRenderer.createCalendarGridWeekdayBitmap(context, 880, 400, nov29, hijriNov29, isArabic = false, colors = palette, showLabel = false)
+            ) > 40
+        )
+        assertTrue(
+            countPixelDiffs(
+                WidgetShapeRenderer.createCalendarGridMonthDayBitmap(context, 880, 400, nov29, hijriNov29, isArabic = false, colors = palette, showLabel = true),
+                WidgetShapeRenderer.createCalendarGridMonthDayBitmap(context, 880, 400, nov29, hijriNov29, isArabic = false, colors = palette, showLabel = false)
+            ) > 40
+        )
+
+        // Verify toggle controls appear under every widget in WidgetsPreviewScreen and toggle cleanly
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("nav_settings").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_widgets_button").performClick()
+            composeRule.waitForIdle()
+
+            allIds.forEach { id ->
+                val tag = when (id) {
+                    com.example.data.preferences.WidgetLabelIds.CALLIGRAPHY_MONTH -> "toggle_month_bottom_date_button"
+                    com.example.data.preferences.WidgetLabelIds.CALLIGRAPHY_WEEKDAY -> "toggle_weekday_bottom_date_button"
+                    else -> "toggle_widget_label_$id"
+                }
+                composeRule.onNodeWithTag("widgets_preview_list").performScrollToNode(hasTestTag(tag))
+                composeRule.onNodeWithTag(tag).assertExists()
+            }
+
+            // Toggle a representative widget label OFF via UI (e.g. Qibla Circle) and verify persistence
+            val qiblaToggleTag = "toggle_widget_label_${com.example.data.preferences.WidgetLabelIds.QIBLA_CIRCLE}"
+            composeRule.onNodeWithTag("widgets_preview_list").performScrollToNode(hasTestTag(qiblaToggleTag))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(qiblaToggleTag).performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag(qiblaToggleTag) and
+                        androidx.compose.ui.test.hasText(com.example.core.i18n.EnglishStrings.showWidgetLabel)
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertFalse(runBlocking { store.preferencesFlow.first().isWidgetLabelVisible(com.example.data.preferences.WidgetLabelIds.QIBLA_CIRCLE) })
+
+            // Restore Qibla Circle label ON
+            composeRule.onNodeWithTag(qiblaToggleTag).performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(
+                    hasTestTag(qiblaToggleTag) and
+                        androidx.compose.ui.test.hasText(com.example.core.i18n.EnglishStrings.hideWidgetLabel)
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp")
+    fun splitCalendarGridWidgetsRenderInEnglishAndArabicAndFilterByCategories() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pm = context.packageManager
+        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
+            `package` = context.packageName
+        }
+        val actualClasses = pm.queryBroadcastReceivers(intent, PackageManager.GET_META_DATA)
+            .map { it.activityInfo.name }
+            .toSet()
+        assertTrue(actualClasses.contains(CalendarGridWeekdayWidgetReceiver::class.java.name))
+        assertTrue(actualClasses.contains(CalendarGridMonthDayWidgetReceiver::class.java.name))
+
+        val dec5 = LocalDate.of(2026, 12, 5)
+        val hijriDec5 = HijriCalendarEngine.fromGregorian(dec5, 0)
+        val lightPalette = WidgetThemeResolver.resolve(
+            context,
+            UserPreferences(themeMode = ThemeMode.LIGHT, dynamicColor = false)
+        )
+        val darkPalette = WidgetThemeResolver.resolve(
+            context,
+            UserPreferences(themeMode = ThemeMode.DARK, dynamicColor = false)
+        )
+
+        fun countNonTransparentPixels(bmp: android.graphics.Bitmap): Int {
+            var count = 0
+            for (y in 0 until bmp.height step 4) {
+                for (x in 0 until bmp.width step 4) {
+                    if (Color.alpha(bmp.getPixel(x, y)) > 10) count++
+                }
+            }
+            return count
+        }
+
+        val weekdayEn = WidgetShapeRenderer.createCalendarGridWeekdayBitmap(
+            context, 880, 400, dec5, hijriDec5, isArabic = false, colors = lightPalette, showLabel = true
+        )
+        val weekdayAr = WidgetShapeRenderer.createCalendarGridWeekdayBitmap(
+            context, 880, 400, dec5, hijriDec5, isArabic = true, colors = darkPalette, showLabel = true
+        )
+        val monthDayEn = WidgetShapeRenderer.createCalendarGridMonthDayBitmap(
+            context, 880, 400, dec5, hijriDec5, isArabic = false, colors = lightPalette, showLabel = true
+        )
+        val monthDayAr = WidgetShapeRenderer.createCalendarGridMonthDayBitmap(
+            context, 880, 400, dec5, hijriDec5, isArabic = true, colors = darkPalette, showLabel = true
+        )
+        assertTrue(countNonTransparentPixels(weekdayEn) > 150)
+        assertTrue(countNonTransparentPixels(weekdayAr) > 150)
+        assertTrue(countNonTransparentPixels(monthDayEn) > 150)
+        assertTrue(countNonTransparentPixels(monthDayAr) > 150)
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("nav_settings").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_widgets_button").performClick()
+            composeRule.waitForIdle()
+
+            // Prayer category shows Prayer widgets and hides Calendar grid widgets
+            composeRule.onNodeWithTag("widget_category_chip_prayer").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("widget_preview_card_calligraphy_prayer").assertExists()
+            assertEquals(0, composeRule.onAllNodesWithTag("widget_preview_card_calendar_grid_weekday").fetchSemanticsNodes().size)
+
+            // Aya category shows Quran widgets
+            composeRule.onNodeWithTag("widget_category_chip_aya").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("widget_preview_card_calligraphy_quran").assertExists()
+            assertEquals(0, composeRule.onAllNodesWithTag("widget_preview_card_tasbih").fetchSemanticsNodes().size)
+
+            // Calendar category shows both new split-grid calendar widgets
+            composeRule.onNodeWithTag("widget_category_chip_calendar").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("widget_preview_card_calendar_grid_month_day").assertExists()
+            composeRule.onNodeWithTag("widgets_preview_list")
+                .performScrollToNode(hasTestTag("widget_preview_card_calendar_grid_weekday"))
+            composeRule.onNodeWithTag("widget_preview_card_calendar_grid_weekday").assertExists()
+
+            // Hijri category shows Hijri widgets
+            composeRule.onNodeWithTag("widget_category_chip_hijri").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("widget_preview_card_hijri").assertExists()
+            assertEquals(0, composeRule.onAllNodesWithTag("widget_preview_card_calligraphy_prayer").fetchSemanticsNodes().size)
+
+            // Dhikr category shows Tasbih / Adhkar / Hadith
+            composeRule.onNodeWithTag("widget_category_chip_dhikr").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("widget_preview_card_tasbih").assertExists()
+
+            // Back to All shows all sections again
+            composeRule.onNodeWithTag("widget_category_chip_all").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("widget_preview_card_calligraphy_prayer").assertExists()
+        }
     }
 }

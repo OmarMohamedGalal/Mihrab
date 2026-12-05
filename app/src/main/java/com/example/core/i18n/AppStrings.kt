@@ -172,13 +172,23 @@ data class AppStrings(
     val hideBottomDateLabel: String,
     val bottomDateShownStatus: String,
     val bottomDateHiddenStatus: String,
+    val showWidgetLabel: String,
+    val hideWidgetLabel: String,
+    val widgetLabelShownStatus: String,
+    val widgetLabelHiddenStatus: String,
     val opensPhoneCalendarLabel: String,
     val opensHijriCalendarLabel: String,
     val opensPrayerTimesLabel: String,
     val opensQiblaCompassLabel: String,
     val tapCyclesVerseLabel: String,
     val nextVerseButtonLabel: String,
-    val addToHomeScreenLabel: String
+    val addToHomeScreenLabel: String,
+    val widgetCategoryAll: String,
+    val widgetCategoryPrayer: String,
+    val widgetCategoryAya: String,
+    val widgetCategoryCalendar: String,
+    val widgetCategoryHijri: String,
+    val widgetCategoryDhikr: String
 ) {
     fun prayerName(type: PrayerType): String = when (type) {
         PrayerType.FAJR -> fajr
@@ -333,20 +343,30 @@ val EnglishStrings = AppStrings(
     qiblaSection = "Qibla & Sensors",
     sensorDiagnosticsLabel = "Sensor Status & Calibration",
     widgetsSettingsLabel = "Home Screen Widgets",
-    widgetsSettingsSubtitle = "Preview all widgets & toggle bottom date lines",
+    widgetsSettingsSubtitle = "Preview all widgets & customize labels",
     widgetsPreviewTitle = "Home Screen Widgets",
     widgetsPreviewHint = "Live previews synced with your current Material 3 Expressive colors, location, and Hijri date.",
     showBottomDateLabel = "Show bottom date",
     hideBottomDateLabel = "Hide bottom date",
     bottomDateShownStatus = "Bottom date visible",
     bottomDateHiddenStatus = "Bottom date hidden",
+    showWidgetLabel = "Show label",
+    hideWidgetLabel = "Hide label",
+    widgetLabelShownStatus = "Label visible",
+    widgetLabelHiddenStatus = "Label hidden",
     opensPhoneCalendarLabel = "Opens phone calendar",
     opensHijriCalendarLabel = "Opens Mihrab Hijri calendar",
     opensPrayerTimesLabel = "Opens Prayer Times",
     opensQiblaCompassLabel = "Opens Qibla Compass",
     tapCyclesVerseLabel = "Tap widget for next ayah",
     nextVerseButtonLabel = "Next Ayah",
-    addToHomeScreenLabel = "Add to Home"
+    addToHomeScreenLabel = "Add to Home",
+    widgetCategoryAll = "All",
+    widgetCategoryPrayer = "Prayer",
+    widgetCategoryAya = "Aya",
+    widgetCategoryCalendar = "Calendar",
+    widgetCategoryHijri = "Hijri",
+    widgetCategoryDhikr = "Dhikr"
 )
 
 val ArabicStrings = AppStrings(
@@ -492,20 +512,30 @@ val ArabicStrings = AppStrings(
     qiblaSection = "القبلة والمستشعرات",
     sensorDiagnosticsLabel = "حالة المستشعر والمعايرة",
     widgetsSettingsLabel = "ويدجت الشاشة الرئيسية",
-    widgetsSettingsSubtitle = "معاينة جميع الويدجت والتحكم في سطر التاريخ السفلي",
+    widgetsSettingsSubtitle = "معاينة جميع الويدجت والتحكم في إظهار التسميات",
     widgetsPreviewTitle = "ويدجت الشاشة الرئيسية",
     widgetsPreviewHint = "معاينة حيّة بألوان Material 3 Expressive الحالية وموقعك والتاريخ الهجري.",
     showBottomDateLabel = "إظهار التاريخ السفلي",
     hideBottomDateLabel = "إخفاء التاريخ السفلي",
     bottomDateShownStatus = "التاريخ السفلي ظاهر",
     bottomDateHiddenStatus = "التاريخ السفلي مخفي",
+    showWidgetLabel = "إظهار التسمية",
+    hideWidgetLabel = "إخفاء التسمية",
+    widgetLabelShownStatus = "التسمية ظاهرة",
+    widgetLabelHiddenStatus = "التسمية مخفية",
     opensPhoneCalendarLabel = "يفتح تقويم الهاتف",
     opensHijriCalendarLabel = "يفتح التقويم الهجري في محراب",
     opensPrayerTimesLabel = "يفتح مواقيت الصلاة",
     opensQiblaCompassLabel = "يفتح بوصلة القبلة",
     tapCyclesVerseLabel = "اضغط لتغيير الآية",
     nextVerseButtonLabel = "الآية التالية",
-    addToHomeScreenLabel = "إضافة للشاشة"
+    addToHomeScreenLabel = "إضافة للشاشة",
+    widgetCategoryAll = "الكل",
+    widgetCategoryPrayer = "الصلاة",
+    widgetCategoryAya = "الآيات",
+    widgetCategoryCalendar = "التقويم",
+    widgetCategoryHijri = "الهجري",
+    widgetCategoryDhikr = "الأذكار"
 )
 
 val LocalStrings = staticCompositionLocalOf { EnglishStrings }

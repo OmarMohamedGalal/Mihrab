@@ -38,6 +38,7 @@ import androidx.glance.unit.ColorProvider
 import com.example.MihrabApplication
 import com.example.core.i18n.AppLanguage
 import com.example.core.util.FormattingUtils
+import com.example.data.preferences.WidgetLabelIds
 import com.example.domain.qibla.QiblaCalculator
 import kotlinx.coroutines.flow.first
 import kotlin.math.min
@@ -80,6 +81,7 @@ class QiblaCircleWidget : GlanceAppWidget() {
                     title = title,
                     city = prefs.cityName,
                     distanceLabel = distanceLabel,
+                    showLabel = prefs.isWidgetLabelVisible(WidgetLabelIds.QIBLA_CIRCLE),
                     minSideDp = minSideDp,
                     isWide = isWide,
                     isTiny = isTiny,
@@ -97,6 +99,7 @@ class QiblaCircleWidget : GlanceAppWidget() {
         title: String,
         city: String,
         distanceLabel: String,
+        showLabel: Boolean,
         minSideDp: Float,
         isWide: Boolean,
         isTiny: Boolean,
@@ -131,14 +134,16 @@ class QiblaCircleWidget : GlanceAppWidget() {
                         ),
                         maxLines = 1
                     )
-                    Text(
-                        text = "$city • $distanceLabel",
-                        style = TextStyle(
-                            color = ColorProvider(palette.onSurfaceVariantColor),
-                            fontSize = 11.sp
-                        ),
-                        maxLines = 1
-                    )
+                    if (showLabel) {
+                        Text(
+                            text = "$city • $distanceLabel",
+                            style = TextStyle(
+                                color = ColorProvider(palette.onSurfaceVariantColor),
+                                fontSize = 11.sp
+                            ),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         } else {
@@ -155,27 +160,29 @@ class QiblaCircleWidget : GlanceAppWidget() {
                     contentScale = ContentScale.Fit,
                     modifier = GlanceModifier.size(dialDp)
                 )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = GlanceModifier.padding(top = if (isTiny) 14.dp else 22.dp)
-                ) {
-                    Box(
-                        modifier = GlanceModifier
-                            .background(ColorProvider(palette.primaryColor))
-                            .cornerRadius(12.dp)
-                            .padding(horizontal = if (isTiny) 6.dp else 10.dp, vertical = 2.dp)
+                if (showLabel) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = GlanceModifier.padding(top = if (isTiny) 14.dp else 22.dp)
                     ) {
-                        Text(
-                            text = if (isTiny) "$bearingDeg°" else "$title $bearingDeg°",
-                            style = TextStyle(
-                                color = ColorProvider(palette.onPrimaryColor),
-                                fontSize = if (isTiny) 10.sp else 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center
-                            ),
-                            maxLines = 1
-                        )
+                        Box(
+                            modifier = GlanceModifier
+                                .background(ColorProvider(palette.primaryColor))
+                                .cornerRadius(12.dp)
+                                .padding(horizontal = if (isTiny) 6.dp else 10.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (isTiny) "$bearingDeg°" else "$title $bearingDeg°",
+                                style = TextStyle(
+                                    color = ColorProvider(palette.onPrimaryColor),
+                                    fontSize = if (isTiny) 10.sp else 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
+                                ),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }

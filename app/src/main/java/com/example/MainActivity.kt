@@ -6,13 +6,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.ProvideAppLocalization
@@ -21,6 +25,7 @@ import com.example.presentation.MainViewModel
 import com.example.presentation.dhikr.DhikrViewModel
 import com.example.presentation.quran.QuranViewModel
 import com.example.ui.theme.MihrabTheme
+import com.example.ui.theme.ThemeMode
 import com.example.widgets.WidgetDestinations
 
 class MainActivity : ComponentActivity() {
@@ -43,7 +48,10 @@ class MainActivity : ComponentActivity() {
     private val widgetRequestNonce = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splashScreen = installSplashScreen()
+        splashScreen.setKeepOnScreenCondition {
+            mainViewModel.loadedPreferences.value == null
+        }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = androidx.activity.SystemBarStyle.auto(
@@ -65,7 +73,28 @@ class MainActivity : ComponentActivity() {
         consumeWidgetIntent(intent)
 
         setContent {
-            val prefs by mainViewModel.preferences.collectAsStateWithLifecycle()
+            val loadedPrefs by mainViewModel.loadedPreferences.collectAsStateWithLifecycle()
+            val prefs = loadedPrefs
+            if (prefs == null) {
+                Box(modifier = Modifier.fillMaxSize())
+                return@setContent
+            }
+
+            val isDark = when (prefs.themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            val view = LocalView.current
+            if (!view.isInEditMode) {
+                SideEffect {
+                    WindowCompat.getInsetsController(window, view).apply {
+                        isAppearanceLightStatusBars = !isDark
+                        isAppearanceLightNavigationBars = !isDark
+                    }
+                }
+            }
+
             val widgetTarget by requestedWidgetDestination
             val requestNonce by widgetRequestNonce
 
